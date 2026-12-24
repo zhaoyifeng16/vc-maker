@@ -1,0 +1,1578 @@
+(function () {
+  'use strict';
+
+  const STORAGE_KEY = 'vc-maker-resume-v1';
+  const COLORS = ['#2563eb', '#0f766e', '#b91c1c', '#7c3aed', '#1f2937', '#c2410c'];
+  const DEFAULT_SETTINGS = { template: 'classic', color: '#2563eb', font: 'sans', density: 'normal', photoMode: 'show', showPhoto: true };
+
+  const CUSTOM_PREFIX = 'custom:';
+  const DEFAULT_ORDER = ['summary', 'experience', 'projects', 'education', 'skills', 'awards'];
+
+  const INFO_PRESETS = [
+    '求职意向', '手机', '邮箱', '所在城市', '个人主页',
+    '工作年限', '学历', '政治面貌', '籍贯', '微信号', '作品集', '语言能力'
+  ];
+  const LEGACY_INFO = [
+    { key: 'title', label: '求职意向' },
+    { key: 'phone', label: '手机' },
+    { key: 'email', label: '邮箱' },
+    { key: 'city', label: '所在城市' },
+    { key: 'website', label: '个人主页' }
+  ];
+
+  function defaultInfoFields() {
+    return LEGACY_INFO.map(function (f) { return { id: uid(), label: f.label, value: '' }; });
+  }
+
+  function infoFieldsFromLegacy(basics) {
+    const out = LEGACY_INFO.filter(function (f) {
+      return typeof basics[f.key] === 'string' && basics[f.key].trim();
+    }).map(function (f) {
+      return { id: uid(), label: f.label, value: basics[f.key] };
+    });
+    return out.length ? out : defaultInfoFields();
+  }
+
+  function defaultSections() {
+    return {
+      summary: { title: '个人简介', visible: true, column: 'main' },
+      experience: { title: '工作经历', visible: true, column: 'main' },
+      projects: { title: '项目经历', visible: true, column: 'main' },
+      education: { title: '教育经历', visible: true, column: 'side' },
+      skills: { title: '专业技能', visible: true, column: 'side' },
+      awards: { title: '荣誉证书', visible: true, column: 'side' }
+    };
+  }
+
+  const LIST_DEFS = {
+    education: {
+      title: '教育经历',
+      addLabel: '+ 添加教育经历',
+      fields: [
+        { key: 'school', label: '学校名称', placeholder: '如：复旦大学' },
+        { key: 'degree', label: '学历', placeholder: '如：本科 / 硕士' },
+        { key: 'major', label: '专业', placeholder: '如：工商管理 / 汉语言文学' },
+        { key: 'date', label: '起止时间', placeholder: '如：2016.09 - 2020.06' },
+        { key: 'description', label: '补充信息', type: 'textarea', full: true, placeholder: '主修课程、GPA、荣誉等，每行一条' }
+      ]
+    },
+    experience: {
+      title: '工作经历',
+      addLabel: '+ 添加工作经历',
+      fields: [
+        { key: 'company', label: '单位名称', placeholder: '如：某某科技有限公司' },
+        { key: 'role', label: '职位', placeholder: '如：项目经理 / 运营专员' },
+        { key: 'date', label: '起止时间', placeholder: '如：2021.03 - 至今' },
+        { key: 'location', label: '工作地点', placeholder: '如：上海' },
+        { key: 'description', label: '工作内容 / 成果', type: 'textarea', full: true, placeholder: '每行写一条，建议使用 STAR 法则量化成果', hint: '每行自动生成一条项目符号' }
+      ]
+    },
+    projects: {
+      title: '项目经历',
+      addLabel: '+ 添加项目经历',
+      fields: [
+        { key: 'name', label: '项目名称', placeholder: '如：品牌升级项目 / 门店管理系统' },
+        { key: 'role', label: '担任角色', placeholder: '如：项目负责人 / 核心成员' },
+        { key: 'date', label: '起止时间', placeholder: '如：2022.05 - 2022.12' },
+        { key: 'link', label: '项目链接', placeholder: '如：作品链接 / 项目网址' },
+        { key: 'summary', label: '项目描述', type: 'textarea', full: true, placeholder: '用 1–2 句话概述项目背景、目标与规模', hint: '以段落形式展示，介绍项目本身' },
+        { key: 'description', label: '职责与成果', type: 'textarea', full: true, placeholder: '每行写一条，突出你的职责与可量化成果', hint: '每行自动生成一条项目符号' }
+      ]
+    },
+    skills: {
+      title: '专业技能',
+      addLabel: '+ 添加能力分组',
+      fields: [
+        { key: 'category', label: '能力分类', placeholder: '如：专业能力 / 工具应用' },
+        { key: 'items', label: '能力内容', type: 'textarea', full: true, placeholder: '如：项目管理 / 数据分析 / 沟通协作' }
+      ]
+    },
+    awards: {
+      title: '荣誉证书',
+      addLabel: '+ 添加荣誉 / 证书',
+      fields: [
+        { key: 'title', label: '名称', placeholder: '如：年度优秀员工 / 奖学金' },
+        { key: 'date', label: '获得时间', placeholder: '如：2023.12' },
+        { key: 'description', label: '补充说明', type: 'textarea', full: true, placeholder: '颁发机构或简要说明' }
+      ]
+    }
+  };
+
+  function uid() {
+    return 'id-' + Math.random().toString(36).slice(2, 9);
+  }
+
+  function emptyItem(listKey) {
+    const out = { id: uid() };
+    LIST_DEFS[listKey].fields.forEach(function (f) { out[f.key] = ''; });
+    return out;
+  }
+
+  function blankData(settings) {
+    const data = {
+      settings: Object.assign({}, settings || DEFAULT_SETTINGS),
+      basics: { name: '', photo: '', infoFields: defaultInfoFields() },
+      summary: '',
+      sections: defaultSections(),
+      sectionOrder: DEFAULT_ORDER.slice(),
+      customModules: {}
+    };
+    Object.keys(LIST_DEFS).forEach(function (key) { data[key] = []; });
+    return data;
+  }
+
+  function buildSample(cfg) {
+    const data = blankData();
+    const src = cfg.basics || {};
+    data.basics.name = src.name || '';
+    data.basics.photo = src.photo || '';
+    data.basics.infoFields = Array.isArray(src.infoFields)
+      ? src.infoFields.map(function (f) { return { id: uid(), label: f.label || '', value: f.value || '' }; })
+      : infoFieldsFromLegacy(src);
+    data.summary = cfg.summary || '';
+    ['education', 'experience', 'projects', 'skills', 'awards'].forEach(function (key) {
+      data[key] = (cfg[key] || []).map(function (item) {
+        return Object.assign(emptyItem(key), item, { id: uid() });
+      });
+    });
+    return data;
+  }
+
+  const SAMPLE_PRESETS = [
+    {
+      id: 'general', name: '通用示例', desc: '不限行业，适合项目协调 / 综合岗位',
+      build: function () {
+        return buildSample({
+          basics: { name: '张明', title: '项目管理 / 运营协调', phone: '138-0013-8000', email: 'zhangming@example.com', city: '上海', website: '' },
+          summary: '5 年跨部门项目与业务运营经验，擅长需求梳理、流程优化与团队协作。曾主导多个从立项到落地的完整项目，注重结果量化与复盘沉淀，具备良好的沟通协调与问题解决能力。',
+          education: [
+            { school: '复旦大学', degree: '本科', major: '工商管理', date: '2016.09 - 2020.06',
+              description: '主修课程：管理学、市场营销、统计学、组织行为学\nGPA 3.7 / 4.0，连续三年获得校级奖学金' }
+          ],
+          experience: [
+            { company: '星云科技有限公司', role: '项目经理', date: '2021.04 - 至今', location: '上海',
+              description: '负责跨部门项目统筹，协调业务、运营与执行团队推进 10+ 项重点任务按期交付\n梳理并优化核心业务流程，平均交付周期缩短约 25%，返工率明显下降\n建立周报、里程碑与复盘机制，推动关键指标可视化，团队协同效率提升\n带教 3 名新同事，组织内部分享与经验沉淀' },
+            { company: '青禾网络科技有限公司', role: '运营专员', date: '2020.07 - 2021.03', location: '杭州',
+              description: '负责用户调研与活动策划，独立完成 5 场线上及线下活动落地\n整理反馈数据并输出改进建议，用户满意度提升 15%' }
+          ],
+          projects: [
+            { name: '企业服务流程优化项目', role: '项目负责人', date: '2022.06 - 2023.03', link: '',
+              summary: '面向内部 30+ 业务团队的服务流程梳理与标准化项目，目标是缩短交付周期、降低跨部门协作成本。',
+              description: '访谈 30+ 一线用户与业务方，梳理出 8 个高频痛点并制定改进方案\n推动标准化操作手册落地，相关环节处理效率提升约 40%\n项目上线后覆盖 30+ 团队，并获年度内部创新奖' }
+          ],
+          skills: [
+            { category: '专业能力', items: '项目管理 / 需求分析 / 流程优化 / 数据分析' },
+            { category: '工具应用', items: 'Excel / PowerPoint / 飞书 / 钉钉 / 基础 SQL' },
+            { category: '通用能力', items: '跨部门沟通 / 方案撰写 / 团队培训 / 复盘总结' }
+          ],
+          awards: [
+            { title: '年度优秀员工', date: '2023.12', description: '星云科技有限公司' }
+          ]
+        });
+      }
+    },
+    {
+      id: 'product', name: '产品与运营', desc: '产品经理 / 用户增长 / 内容运营',
+      build: function () {
+        return buildSample({
+          basics: { name: '李思', title: '产品经理', phone: '139-0013-9000', email: 'lisi@example.com', city: '北京', website: '' },
+          summary: '4 年产品规划与用户增长经验，覆盖需求调研、方案设计、上线验证到迭代优化全流程。善于用数据定位问题，推动跨职能团队高效协作，关注长期用户体验与业务指标平衡。',
+          education: [
+            { school: '浙江大学', degree: '本科', major: '信息管理与信息系统', date: '2017.09 - 2021.06',
+              description: '主修课程：管理学、数据库原理、用户研究、统计学' }
+          ],
+          experience: [
+            { company: '和风生活科技有限公司', role: '高级产品经理', date: '2022.03 - 至今', location: '北京',
+              description: '负责会员体系与增长方向，通过用户分层与权益重构，会员复购率提升 18%\n主导 6 个版本的需求评审与排期，上线准时率保持在 95% 以上\n建立数据看板与埋点规范，核心漏斗转化率提升 12%\n联动运营、设计与研发团队，推动 A/B 实验机制落地' },
+            { company: '微光互动', role: '产品助理', date: '2020.07 - 2022.02', location: '上海',
+              description: '参与社区产品日常迭代，独立完成 20+ 需求文档与上线验收\n组织用户访谈 40+ 场，输出竞品分析与体验优化报告' }
+          ],
+          projects: [
+            { name: '会员积分体系改版', role: '产品负责人', date: '2023.02 - 2023.09', link: '',
+              summary: '面向平台存量会员的积分与权益体系升级，覆盖会员等级、积分获取、兑换及过期提醒等完整链路。',
+              description: '重新设计积分获取与兑换规则，打通线上线下权益\n改版后积分核销率提升 27%，会员月活提升 15%' }
+          ],
+          skills: [
+            { category: '产品能力', items: '需求调研 / 原型设计 / 版本管理 / 用户体验优化' },
+            { category: '数据与工具', items: '数据分析 / 埋点设计 / Axure / Figma / Excel / SQL' },
+            { category: '协作能力', items: '跨团队沟通 / 项目管理 / 方案汇报' }
+          ],
+          awards: [
+            { title: '年度最佳产品奖', date: '2023.12', description: '和风生活科技有限公司' }
+          ]
+        });
+      }
+    },
+    {
+      id: 'sales', name: '市场与销售', desc: '商务拓展 / 客户管理 / 品牌市场',
+      build: function () {
+        return buildSample({
+          basics: { name: '王磊', title: '市场与商务拓展', phone: '137-0013-7000', email: 'wanglei@example.com', city: '深圳', website: '' },
+          summary: '6 年 B 端市场与商务拓展经验，擅长客户开发、渠道建设与大客户关系维护。具备从线索获取到签约回款的完整闭环能力，累计完成业绩超额达成。',
+          education: [
+            { school: '中山大学', degree: '本科', major: '市场营销', date: '2015.09 - 2019.06',
+              description: '主修课程：市场营销学、消费者行为学、商务谈判、统计学' }
+          ],
+          experience: [
+            { company: '恒远企业服务有限公司', role: '商务经理', date: '2021.05 - 至今', location: '深圳',
+              description: '负责华南区域大客户开发，累计签约 40+ 企业客户，年度业绩达成率 128%\n搭建渠道合作体系，发展代理商 15 家，渠道贡献营收占比提升至 35%\n主导重点客户续约与增购，客户续约率保持在 90% 以上\n定期输出市场竞品与价格策略分析，支撑管理层决策' },
+            { company: '卓讯传媒', role: '市场专员', date: '2019.07 - 2021.04', location: '广州',
+              description: '策划并执行 12 场行业展会与线下沙龙，累计获客 800+\n负责内容投放与线索跟进，单条线索获取成本下降 20%' }
+          ],
+          projects: [
+            { name: '华南区渠道拓展计划', role: '项目负责人', date: '2022.04 - 2022.12', link: '',
+              summary: '为拓展华南区域增量市场，从 0 搭建代理商招募、赋能与激励机制，建立可持续的渠道合作网络。',
+              description: '从 0 建立代理商招募、培训与激励体系\n半年内签约 15 家合作伙伴，带来稳定增量线索' }
+          ],
+          skills: [
+            { category: '市场与销售', items: '大客户开发 / 商务谈判 / 渠道管理 / 活动策划' },
+            { category: '客户管理', items: 'CRM 运营 / 需求挖掘 / 续约增购 / 客情维护' },
+            { category: '工具应用', items: 'Excel / PowerPoint / CRM 系统 / 数据分析' }
+          ],
+          awards: [
+            { title: '年度销售冠军', date: '2023.12', description: '恒远企业服务有限公司' }
+          ]
+        });
+      }
+    },
+    {
+      id: 'education', name: '教育与培训', desc: '教师 / 讲师 / 教研岗位',
+      build: function () {
+        return buildSample({
+          basics: { name: '陈静', title: '语文教师', phone: '136-0013-6000', email: 'chenjing@example.com', city: '杭州', website: '' },
+          summary: '5 年基础教育教学与教研经验，擅长课程设计、课堂组织与差异化辅导。注重激发学生兴趣与习惯养成，所带班级成绩与综合表现稳居年级前列。',
+          education: [
+            { school: '华东师范大学', degree: '本科', major: '汉语言文学（师范）', date: '2016.09 - 2020.06',
+              description: '主修课程：教育学、心理学、现代汉语、古代文学、教学论' }
+          ],
+          experience: [
+            { company: '杭州市某实验学校', role: '语文教师 / 班主任', date: '2021.09 - 至今', location: '杭州',
+              description: '承担两个班级语文教学任务，年均授课 320+ 课时，学生优秀率提升 14%\n设计分层作业与阅读拓展课程，组织读书分享与写作工作坊 20+ 场\n担任班主任，建立家校沟通机制，班级获评校级优秀班集体\n参与教研组集体备课与校本教材编写，承担青年教师带教工作' },
+            { company: '启明教育培训中心', role: '兼职讲师', date: '2020.07 - 2021.06', location: '杭州',
+              description: '负责中小学阅读与写作课程授课，累计服务学员 150+，家长满意度 96%' }
+          ],
+          projects: [
+            { name: '整本书阅读课程体系设计', role: '核心成员', date: '2022.09 - 2023.06', link: '',
+              summary: '为提升学生整本书阅读深度而设计的校本课程，涵盖分年级书单、导读任务与阅读评价量表。',
+              description: '设计分年级阅读书单、导读任务与评价量表\n课程在校内 12 个班级推广，学生阅读理解测评达标率提升 18%' }
+          ],
+          skills: [
+            { category: '教学能力', items: '课程设计 / 课堂管理 / 差异化辅导 / 家校沟通' },
+            { category: '教研能力', items: '集体备课 / 命题评估 / 教学案例撰写 / 校本教材开发' },
+            { category: '工具应用', items: 'PPT / Word / 教学平台 / 班级管理工具' }
+          ],
+          awards: [
+            { title: '校级优秀教师', date: '2023.09', description: '杭州市某实验学校' },
+            { title: '教学基本功大赛一等奖', date: '2022.11', description: '区教育局' }
+          ]
+        });
+      }
+    },
+    {
+      id: 'campus', name: '应届生 / 实习', desc: '校园经历 / 实习 / 社团实践',
+      build: function () {
+        return buildSample({
+          basics: { name: '刘洋', title: '应届毕业生 / 职能方向', phone: '135-0013-5000', email: 'liuyang@example.com', city: '成都', website: '' },
+          summary: '本科应届毕业生，具备 2 段实习与丰富的校园组织经验。做事细致、执行力强，能够快速学习并适应团队协作节奏，希望在职能与运营方向持续成长。',
+          education: [
+            { school: '四川大学', degree: '本科', major: '公共事业管理', date: '2022.09 - 2026.06',
+              description: '主修课程：管理学原理、统计学、公共政策、人力资源概论\nGPA 3.6 / 4.0，曾获校级三等奖学金' }
+          ],
+          experience: [
+            { company: '成都某科技有限公司', role: '行政实习生', date: '2025.07 - 2025.12', location: '成都',
+              description: '协助完成日常行政事务、会议安排与物资采购，保障 30 人团队正常运转\n整理归档合同与报销单据 200+ 份，差错率为 0\n参与筹备公司年会与团建活动，覆盖 80+ 员工' }
+          ],
+          projects: [
+            { name: '校园志愿服务统筹项目', role: '项目负责人', date: '2024.03 - 2024.11', link: '',
+              summary: '统筹校内志愿服务招募、培训与排班的实践活动，对接社区开展常态化公益服务。',
+              description: '组织 60 名志愿者完成 8 场社区服务活动，累计服务时长 1200+ 小时\n建立排班与培训流程，志愿者留存率提升至 85%' }
+          ],
+          skills: [
+            { category: '办公技能', items: 'Word / Excel / PowerPoint / 飞书 / 基础数据整理' },
+            { category: '通用能力', items: '活动组织 / 沟通协调 / 文档撰写 / 时间管理' },
+            { category: '语言能力', items: '英语 CET-6，可阅读英文资料并进行基础书面沟通' }
+          ],
+          awards: [
+            { title: '国家励志奖学金', date: '2024.10', description: '校级评定' },
+            { title: '优秀学生干部', date: '2025.05', description: '四川大学' }
+          ]
+        });
+      }
+    },
+    {
+      id: 'tech', name: '技术研发', desc: '开发工程师 / 技术岗位',
+      build: function () {
+        return buildSample({
+          basics: { name: '周航', title: '高级前端工程师', phone: '138-0013-8000', email: 'zhouhang@example.com', city: '上海', website: 'github.com/zhouhang' },
+          summary: '5 年前端开发经验，专注于 Web 应用架构与用户体验优化。主导过多个中大型 B 端产品从 0 到 1 的落地，熟悉工程化建设与性能优化，具备良好的跨团队协作与问题排查能力。',
+          education: [
+            { school: '复旦大学', degree: '本科', major: '软件工程', date: '2016.09 - 2020.06',
+              description: '主修课程：数据结构、操作系统、计算机网络、软件工程\nGPA 3.7 / 4.0，连续三年获得校级奖学金' }
+          ],
+          experience: [
+            { company: '星云科技有限公司', role: '高级前端工程师', date: '2021.04 - 至今', location: '上海',
+              description: '负责企业数据分析平台的前端架构设计，主导 React + TypeScript 技术栈升级，构建可复用组件库 40+ 个\n优化首屏加载与大数据表格渲染，首屏耗时由 3.2s 降至 1.1s\n搭建 CI/CD 与自动化测试流程，团队发版效率提升约 40%，线上故障率下降 35%\n指导 3 名初级工程师，组织技术分享与代码评审' },
+            { company: '青禾网络科技有限公司', role: '前端开发工程师', date: '2020.07 - 2021.03', location: '杭州',
+              description: '参与 SaaS 客服系统 Web 端开发与维护，独立完成工单、知识库等核心模块\n配合设计团队统一视觉规范，客户满意度提升 15%' }
+          ],
+          projects: [
+            { name: '企业级可视化 BI 平台', role: '前端负责人', date: '2022.06 - 2023.03', link: '',
+              summary: '面向企业客户的数据可视化分析平台，支持拖拽搭建仪表盘与十万级数据的实时报表查询。',
+              description: '基于 ECharts 与 React 实现拖拽式仪表盘，支持 20+ 图表类型与自定义主题\n使用 Web Worker 与虚拟滚动处理十万级数据，复杂报表渲染时间控制在 200ms 内\n项目上线后服务 30+ 企业客户，日活跃用户超过 5000' }
+          ],
+          skills: [
+            { category: '前端技术', items: 'JavaScript / TypeScript / React / Vue 3 / Next.js / HTML5 / CSS3' },
+            { category: '工程化与工具', items: 'Vite / Webpack / ESLint / Git / Jest / Playwright / CI-CD' },
+            { category: '其他能力', items: 'Node.js / MySQL 基础 / 性能调优 / 技术文档撰写' }
+          ],
+          awards: [
+            { title: '年度优秀员工', date: '2023.12', description: '星云科技有限公司' }
+          ]
+        });
+      }
+    }
+  ];
+
+  function sampleData() {
+    return SAMPLE_PRESETS[0].build();
+  }
+
+  function normalizeData(raw) {
+    const base = blankData();
+    if (!raw || typeof raw !== 'object') return base;
+    if (raw.settings && typeof raw.settings === 'object') {
+      Object.assign(base.settings, raw.settings);
+      if (['show', 'placeholder', 'hide'].indexOf(raw.settings.photoMode) === -1) {
+        base.settings.photoMode = raw.settings.showPhoto === false ? 'hide' : 'show';
+      }
+      base.settings.showPhoto = base.settings.photoMode !== 'hide';
+    }
+    if (raw.basics && typeof raw.basics === 'object') {
+      const rb = raw.basics;
+      if (typeof rb.name === 'string') base.basics.name = rb.name;
+      if (typeof rb.photo === 'string') base.basics.photo = rb.photo;
+      if (Array.isArray(rb.infoFields)) {
+        base.basics.infoFields = rb.infoFields.map(function (f) {
+          return {
+            id: typeof f.id === 'string' && f.id ? f.id : uid(),
+            label: typeof f.label === 'string' ? f.label : '',
+            value: typeof f.value === 'string' ? f.value : ''
+          };
+        });
+      } else {
+        base.basics.infoFields = infoFieldsFromLegacy(rb);
+      }
+    }
+    if (typeof raw.summary === 'string') base.summary = raw.summary;
+    Object.keys(LIST_DEFS).forEach(function (key) {
+      if (Array.isArray(raw[key])) {
+        base[key] = raw[key].map(function (item) {
+          const obj = emptyItem(key);
+          if (item && typeof item === 'object') {
+            LIST_DEFS[key].fields.forEach(function (f) {
+              if (typeof item[f.key] === 'string') obj[f.key] = item[f.key];
+            });
+          }
+          return obj;
+        });
+      }
+    });
+    if (raw.sections && typeof raw.sections === 'object') {
+      Object.keys(base.sections).forEach(function (k) {
+        const src = raw.sections[k];
+        if (src && typeof src === 'object') {
+          if (typeof src.title === 'string') base.sections[k].title = src.title;
+          if (typeof src.visible === 'boolean') base.sections[k].visible = src.visible;
+          if (src.column === 'side' || src.column === 'main') base.sections[k].column = src.column;
+        }
+      });
+    }
+    if (raw.customModules && typeof raw.customModules === 'object') {
+      Object.keys(raw.customModules).forEach(function (id) {
+        const cm = raw.customModules[id];
+        if (!cm || typeof cm !== 'object') return;
+        base.customModules[id] = {
+          title: typeof cm.title === 'string' ? cm.title : '自定义模块',
+          visible: cm.visible !== false,
+          column: cm.column === 'side' ? 'side' : 'main',
+          style: cm.style === 'text' || cm.style === 'entries' ? cm.style : 'bullets',
+          content: typeof cm.content === 'string' ? cm.content : '',
+          entries: Array.isArray(cm.entries) ? cm.entries.map(function (e) {
+            const obj = { title: '', subtitle: '', date: '', description: '' };
+            if (e && typeof e === 'object') {
+              Object.keys(obj).forEach(function (k) { if (typeof e[k] === 'string') obj[k] = e[k]; });
+            }
+            return obj;
+          }) : []
+        };
+      });
+    }
+    if (Array.isArray(raw.sectionOrder)) {
+      const seen = {};
+      base.sectionOrder = raw.sectionOrder.filter(function (k) {
+        const valid = !!base.sections[k] || (typeof k === 'string' && k.indexOf(CUSTOM_PREFIX) === 0 && !!base.customModules[k.slice(CUSTOM_PREFIX.length)]);
+        if (!valid || seen[k]) return false;
+        seen[k] = true;
+        return true;
+      });
+    }
+    Object.keys(base.sections).forEach(function (k) {
+      if (base.sectionOrder.indexOf(k) === -1) base.sectionOrder.push(k);
+    });
+    Object.keys(base.customModules).forEach(function (id) {
+      const key = CUSTOM_PREFIX + id;
+      if (base.sectionOrder.indexOf(key) === -1) base.sectionOrder.push(key);
+    });
+    return base;
+  }
+
+  let state;
+  let hasSavedData = false;
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      state = normalizeData(JSON.parse(saved));
+      hasSavedData = true;
+    } else {
+      state = sampleData();
+    }
+  } catch (e) {
+    state = sampleData();
+  }
+
+  let activeTab = 'basics';
+  let currentSampleId = hasSavedData ? '' : 'general';
+  let zoom = 1;
+
+  const $ = function (id) { return document.getElementById(id); };
+  const editorTabs = $('editorTabs');
+  const editorBody = $('editorBody');
+  const resumePaper = $('resumePaper');
+  const paperStage = $('paperStage');
+  const previewScroll = $('previewScroll');
+  const saveState = $('saveState');
+  const toastEl = $('toast');
+
+  function esc(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(function () { toastEl.classList.remove('show'); }, 2200);
+  }
+
+  function markDirty() {
+    saveState.textContent = '有未保存更改';
+    saveState.classList.remove('saved');
+    saveState.classList.add('dirty');
+  }
+
+  function saveNow() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      const d = new Date();
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      saveState.textContent = '已保存 ' + hh + ':' + mm;
+      saveState.classList.remove('dirty');
+      saveState.classList.add('saved');
+      showToast('已保存到浏览器本地');
+    } catch (e) {
+      saveState.textContent = '保存失败';
+      showToast('保存失败：本地存储空间不足，建议移除头像或导出 JSON 备份');
+    }
+  }
+
+  function applyTheme() {
+    const s = state.settings;
+    document.documentElement.style.setProperty('--accent', s.color);
+    const hex = s.color.replace('#', '');
+    const rgb = [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)];
+    document.documentElement.style.setProperty('--accent-rgb', rgb.join(', '));
+    const names = { classic: '经典单栏', sidebar: '现代双栏', minimal: '简约留白' };
+    $('styleCurrent').textContent = names[s.template] || '经典单栏';
+    $('styleDot').style.background = s.color;
+    document.querySelectorAll('.swatch').forEach(function (el) {
+      const c = el.dataset.color;
+      el.classList.toggle('active', !!c && c.toLowerCase() === s.color.toLowerCase());
+    });
+    const customColor = $('customColorInput');
+    if (customColor) customColor.value = s.color;
+  }
+
+  /* ============ 编辑区渲染 ============ */
+  function getMeta(key) {
+    if (!key) return null;
+    if (key.indexOf(CUSTOM_PREFIX) === 0) {
+      return state.customModules[key.slice(CUSTOM_PREFIX.length)] || null;
+    }
+    return state.sections[key] || null;
+  }
+
+  function renderTabs() {
+    const tabs = [{ id: 'basics', label: '基本信息', visible: true, sortable: false }].concat(
+      state.sectionOrder.map(function (key) {
+        const meta = getMeta(key);
+        return meta ? { id: key, label: meta.title, visible: meta.visible, sortable: true } : null;
+      }).filter(Boolean)
+    );
+    editorTabs.innerHTML = tabs.map(function (t) {
+      return '<button class="editor-tab' + (activeTab === t.id ? ' active' : '') + (t.visible ? '' : ' tab-hidden') + '"' +
+        (t.sortable ? ' draggable="true" data-drag-key="' + esc(t.id) + '"' : '') +
+        ' data-action="tab" data-tab="' + esc(t.id) + '" title="' + (t.sortable ? '点击编辑，拖动可调整顺序' : '编辑基本信息') + '">' + esc(t.label) + '</button>';
+    }).join('') +
+      '<button class="editor-tab-add" data-action="add-custom" title="立即新增一个自定义模块">+ 新模块</button>' +
+      '<button class="editor-tab-manage' + (!$('modulePanel').hidden ? ' active' : '') + '" data-action="open-modules" title="打开模块管理">模块管理</button>';
+  }
+
+  function fieldHtml(field, value, attrs) {
+    const id = 'f-' + Math.random().toString(36).slice(2, 8);
+    const fullClass = field.full ? ' full' : '';
+    const common = attrs + ' data-field="' + field.key + '"';
+    let control;
+    if (field.type === 'textarea') {
+      control = '<textarea id="' + id + '" placeholder="' + esc(field.placeholder || '') + '"' + common + '>' + esc(value) + '</textarea>';
+    } else {
+      control = '<input id="' + id + '" type="text" value="' + esc(value) + '" placeholder="' + esc(field.placeholder || '') + '"' + common + ' />';
+    }
+    return '<div class="field' + fullClass + '">' +
+      '<label for="' + id + '">' + esc(field.label) + '</label>' + control +
+      (field.hint ? '<span class="field-hint">' + esc(field.hint) + '</span>' : '') +
+      '</div>';
+  }
+
+  function renderBasicsPanel() {
+    const b = state.basics;
+    const photoMode = state.settings.photoMode || (state.settings.showPhoto ? 'show' : 'hide');
+    const modeButtons = [
+      { value: 'show', label: '显示' },
+      { value: 'placeholder', label: '隐藏并占位' },
+      { value: 'hide', label: '完全隐藏' }
+    ].map(function (o) {
+      return '<button class="radio-pill' + (photoMode === o.value ? ' active' : '') + '" data-action="setting" data-key="photoMode" data-value="' + o.value + '">' + o.label + '</button>';
+    }).join('');
+    const photoHtml = '<div class="photo-upload">' +
+      '<div class="field"><label>头像显示</label><div class="radio-row">' + modeButtons + '</div>' +
+        '<span class="field-hint">' + (photoMode === 'placeholder'
+          ? '不显示照片，但保留头像区域的位置与留白'
+          : photoMode === 'hide' ? '简历中不显示头像，也不占位置' : '照片将显示在简历顶部') + '</span></div>' +
+      (photoMode !== 'hide'
+        ? '<div class="photo-body">' +
+            '<div class="photo-preview">' + (b.photo ? '<img src="' + esc(b.photo) + '" alt="头像" />' : '无头像') + '</div>' +
+            '<div class="photo-actions">' +
+              '<button class="btn btn-ghost btn-sm" data-action="photo-upload">上传证件照</button>' +
+              (b.photo ? '<button class="link-btn danger" data-action="photo-clear">移除头像</button>' : '') +
+              '<span>' + (photoMode === 'placeholder' ? '当前为占位模式，照片不会显示' : '建议 JPG/PNG，小于 2MB') + '</span>' +
+            '</div>' +
+          '</div>'
+        : '') +
+      '</div>';
+    const fields = b.infoFields || [];
+    const rows = fields.map(function (f, idx) {
+      return '<div class="info-row">' +
+        '<input type="text" class="info-label-input" value="' + esc(f.label) + '" placeholder="标签" data-info-id="' + esc(f.id) + '" data-info-prop="label" aria-label="信息标签" />' +
+        '<input type="text" class="info-value-input" value="' + esc(f.value) + '" placeholder="内容" data-info-id="' + esc(f.id) + '" data-info-prop="value" aria-label="信息内容" />' +
+        '<div class="info-row-actions">' +
+          '<button class="mini-btn" data-action="info-move" data-id="' + esc(f.id) + '" data-dir="-1" title="上移"' + (idx === 0 ? ' disabled' : '') + '>↑</button>' +
+          '<button class="mini-btn" data-action="info-move" data-id="' + esc(f.id) + '" data-dir="1" title="下移"' + (idx === fields.length - 1 ? ' disabled' : '') + '>↓</button>' +
+          '<button class="mini-btn del" data-action="info-remove" data-id="' + esc(f.id) + '" title="删除">✕</button>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+    return '<div class="panel-head"><div><h3 class="panel-title">基本信息</h3>' +
+      '<p class="panel-desc">姓名独占一行，其余信息按列对齐，可自由增删与改名</p></div></div>' +
+      photoHtml +
+      fieldHtml({ key: 'name', label: '姓名', placeholder: '如：张明', full: true }, b.name, 'data-single="basics"') +
+      '<div class="field">' +
+        '<label>信息项</label>' +
+        '<div class="info-list">' + rows + '</div>' +
+        '<button class="add-btn" data-action="info-add">+ 添加信息项</button>' +
+      '</div>' +
+      '<div class="field">' +
+        '<label>常用标签（点击新增一项）</label>' +
+        '<div class="quick-titles">' + INFO_PRESETS.map(function (t) {
+          return '<button class="quick-chip" data-action="info-preset" data-label="' + esc(t) + '">' + esc(t) + '</button>';
+        }).join('') + '</div>' +
+      '</div>';
+  }
+
+  function renderSummaryPanel() {
+    return '<div class="panel-head"><div><h3 class="panel-title">个人简介</h3>' +
+      '<p class="panel-desc">用 2–4 句话概括经验、核心优势与目标</p></div></div>' +
+      '<div class="field">' +
+        '<label for="summaryInput">简介内容</label>' +
+        '<textarea id="summaryInput" data-single="summary" data-field="value" style="min-height:150px" placeholder="简要介绍你的工作年限、擅长领域与核心成果…">' + esc(state.summary) + '</textarea>' +
+      '</div>';
+  }
+
+  function renderListPanel(key) {
+    const def = LIST_DEFS[key];
+    const items = state[key];
+    const cards = items.map(function (item, idx) {
+      const fields = def.fields.map(function (f) {
+        return fieldHtml(f, item[f.key] || '', 'data-list="' + key + '" data-index="' + idx + '"');
+      }).join('');
+      const label = item[def.fields[0].key] || (def.title + ' ' + (idx + 1));
+      return '<div class="item-card">' +
+        '<div class="item-card-head">' +
+          '<span class="item-card-title">' + (idx + 1) + '. ' + esc(label) + '</span>' +
+          '<div class="item-card-actions">' +
+            '<button class="mini-btn" data-action="move" data-list="' + key + '" data-index="' + idx + '" data-dir="-1" title="上移"' + (idx === 0 ? ' disabled' : '') + '>↑</button>' +
+            '<button class="mini-btn" data-action="move" data-list="' + key + '" data-index="' + idx + '" data-dir="1" title="下移"' + (idx === items.length - 1 ? ' disabled' : '') + '>↓</button>' +
+            '<button class="mini-btn del" data-action="remove" data-list="' + key + '" data-index="' + idx + '" title="删除">✕</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="field-grid">' + fields + '</div>' +
+      '</div>';
+    }).join('');
+    return '<div class="panel-head"><div><h3 class="panel-title">' + def.title + '</h3>' +
+      '<p class="panel-desc">可添加多条，支持上下调整顺序</p></div></div>' +
+      cards +
+      '<button class="add-btn" data-action="add" data-list="' + key + '">' + def.addLabel + '</button>';
+  }
+
+  function renderStylePanel() {
+    const s = state.settings;
+    const templateOptions = [
+      { value: 'classic', label: '经典单栏' },
+      { value: 'sidebar', label: '现代双栏' },
+      { value: 'minimal', label: '简约留白' }
+    ];
+    const html = '<div class="field"><label>简历模板</label><div class="radio-row">' +
+        templateOptions.map(function (o) {
+          return '<button class="radio-pill' + (s.template === o.value ? ' active' : '') + '" data-action="setting" data-key="template" data-value="' + o.value + '">' + o.label + '</button>';
+        }).join('') +
+      '</div>' + (s.template === 'sidebar' ? '<span class="field-hint">双栏模板下可在「模块管理」中指定每个模块位于左栏或右栏</span>' : '') + '</div>' +
+      '<div class="field"><label>主题色</label><div class="radio-row">' +
+        COLORS.map(function (c) {
+          return '<button class="swatch' + (s.color.toLowerCase() === c.toLowerCase() ? ' active' : '') + '" data-color="' + c + '" data-action="setting" data-key="color" data-value="' + c + '" style="background:' + c + '" title="' + c + '"></button>';
+        }).join('') +
+        '<label class="custom-color" title="自定义主题色"><input type="color" id="customColorInput" value="' + esc(s.color) + '" /><span>自定义</span></label>' +
+      '</div></div>' +
+      '<div class="field"><label>字体风格</label><div class="radio-row">' +
+        '<button class="radio-pill' + (s.font === 'sans' ? ' active' : '') + '" data-action="setting" data-key="font" data-value="sans">无衬线（现代）</button>' +
+        '<button class="radio-pill' + (s.font === 'serif' ? ' active' : '') + '" data-action="setting" data-key="font" data-value="serif">衬线（正式）</button>' +
+      '</div><span class="field-hint">' + (s.font === 'serif'
+        ? '英文 Georgia / Times New Roman，中文宋体 / 思源宋体'
+        : '英文 Helvetica / Segoe UI / Arial，中文苹方 / 微软雅黑') + '</span></div>' +
+      '<div class="field"><label>排版密度</label><div class="radio-row">' +
+        '<button class="radio-pill' + (s.density === 'normal' ? ' active' : '') + '" data-action="setting" data-key="density" data-value="normal">标准</button>' +
+        '<button class="radio-pill' + (s.density === 'compact' ? ' active' : '') + '" data-action="setting" data-key="density" data-value="compact">紧凑</button>' +
+      '</div></div>';
+    $('stylePanelBody').innerHTML = html;
+  }
+
+  function moduleToolbar(key) {
+    const meta = getMeta(key);
+    if (!meta) return '';
+    const order = state.sectionOrder;
+    const idx = order.indexOf(key);
+    const isCustom = key.indexOf(CUSTOM_PREFIX) === 0;
+    const isSidebar = state.settings.template === 'sidebar';
+    return '<div class="module-bar">' +
+      '<div class="module-bar-top">' +
+        '<span class="module-bar-label">模块设置</span>' +
+        '<input class="module-bar-title" type="text" value="' + esc(meta.title) + '" data-module-title="' + esc(key) + '" aria-label="模块名称" />' +
+      '</div>' +
+      '<div class="module-bar-actions">' +
+        '<button class="bar-btn" data-action="module-move" data-key="' + esc(key) + '" data-dir="-1"' + (idx <= 0 ? ' disabled' : '') + '>↑ 前移</button>' +
+        '<button class="bar-btn" data-action="module-move" data-key="' + esc(key) + '" data-dir="1"' + (idx >= order.length - 1 ? ' disabled' : '') + '>↓ 后移</button>' +
+        '<button class="bar-btn' + (meta.visible ? '' : ' bar-btn-off') + '" data-action="module-toggle" data-key="' + esc(key) + '">' + (meta.visible ? '显示中' : '已隐藏') + '</button>' +
+        (isSidebar ? '<button class="bar-btn" data-action="module-column" data-key="' + esc(key) + '">' + (meta.column === 'side' ? '位于左栏' : '位于右栏') + '</button>' : '') +
+        (isCustom ? '<button class="bar-btn danger" data-action="module-remove" data-key="' + esc(key) + '">删除模块</button>' : '') +
+      '</div>' +
+    '</div>';
+  }
+
+  function renderEditor() {
+    renderTabs();
+    let html;
+    if (activeTab === 'basics') html = renderBasicsPanel();
+    else if (activeTab === 'summary') html = renderSummaryPanel();
+    else if (activeTab.indexOf(CUSTOM_PREFIX) === 0) html = renderCustomPanel(activeTab);
+    else html = renderListPanel(activeTab);
+    if (activeTab !== 'basics' && getMeta(activeTab)) html = moduleToolbar(activeTab) + html;
+    editorBody.innerHTML = html;
+    editorBody.scrollTop = 0;
+  }
+
+  const QUICK_MODULE_TITLES = ['论文与著作', '作品集', '语言能力', '实习经历', '社团经历', '志愿经历', '培训经历', '客户案例', '发表专利'];
+
+  function renderCustomEntries(id, cm) {
+    const entries = cm.entries || [];
+    const fields = [
+      { key: 'title', label: '标题', placeholder: '如：论文名称 / 作品名称 / 活动名称' },
+      { key: 'subtitle', label: '副标题', placeholder: '如：发表刊物 / 合作方 / 担任角色' },
+      { key: 'date', label: '时间', placeholder: '如：2023.06' },
+      { key: 'description', label: '补充说明', type: 'textarea', full: true, placeholder: '每行写一条，自动生成项目符号' }
+    ];
+    const cards = entries.map(function (entry, idx) {
+      return '<div class="item-card">' +
+        '<div class="item-card-head">' +
+          '<span class="item-card-title">' + (idx + 1) + '. ' + esc(entry.title || '新条目') + '</span>' +
+          '<div class="item-card-actions">' +
+            '<button class="mini-btn" data-action="entry-move" data-id="' + esc(id) + '" data-index="' + idx + '" data-dir="-1" title="上移"' + (idx === 0 ? ' disabled' : '') + '>↑</button>' +
+            '<button class="mini-btn" data-action="entry-move" data-id="' + esc(id) + '" data-index="' + idx + '" data-dir="1" title="下移"' + (idx === entries.length - 1 ? ' disabled' : '') + '>↓</button>' +
+            '<button class="mini-btn del" data-action="entry-remove" data-id="' + esc(id) + '" data-index="' + idx + '" title="删除">✕</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="field-grid">' + fields.map(function (f) {
+          return fieldHtml(f, entry[f.key] || '', 'data-entry-id="' + esc(id) + '" data-entry-index="' + idx + '"');
+        }).join('') + '</div>' +
+      '</div>';
+    }).join('');
+    return cards + '<button class="add-btn" data-action="entry-add" data-id="' + esc(id) + '">+ 添加条目</button>';
+  }
+
+  function renderCustomPanel(key) {
+    const id = key.slice(CUSTOM_PREFIX.length);
+    const cm = state.customModules[id];
+    if (!cm) return '<p class="panel-desc">模块不存在或已被删除。</p>';
+    return '<div class="panel-head"><div><h3 class="panel-title">' + esc(cm.title || '自定义模块') + '</h3>' +
+      '<p class="panel-desc">在上方「模块设置」中修改标题与顺序，也可点下方快捷标题</p></div></div>' +
+      '<div class="field"><label>常用模块标题（点击套用）</label><div class="quick-titles">' +
+        QUICK_MODULE_TITLES.map(function (t) {
+          return '<button class="quick-chip' + (cm.title === t ? ' active' : '') + '" data-action="custom-title-preset" data-id="' + esc(id) + '" data-title="' + esc(t) + '">' + esc(t) + '</button>';
+        }).join('') +
+      '</div></div>' +
+      '<div class="field"><label>内容形式</label><div class="radio-row">' +
+        '<button class="radio-pill' + (cm.style === 'bullets' ? ' active' : '') + '" data-action="custom-style" data-id="' + esc(id) + '" data-style="bullets">要点列表</button>' +
+        '<button class="radio-pill' + (cm.style === 'entries' ? ' active' : '') + '" data-action="custom-style" data-id="' + esc(id) + '" data-style="entries">条目列表</button>' +
+        '<button class="radio-pill' + (cm.style === 'text' ? ' active' : '') + '" data-action="custom-style" data-id="' + esc(id) + '" data-style="text">段落文本</button>' +
+      '</div></div>' +
+      (cm.style === 'entries'
+        ? renderCustomEntries(id, cm)
+        : '<div class="field"><label>内容</label>' +
+          '<textarea data-custom-id="' + esc(id) + '" data-custom-field="content" style="min-height:180px" placeholder="每行写一条内容…">' + esc(cm.content) + '</textarea>' +
+          '<span class="field-hint">要点列表每行生成一条项目符号；段落文本保留换行</span></div>');
+  }
+
+  function renderModulePanel() {
+    const isSidebar = state.settings.template === 'sidebar';
+    const rows = state.sectionOrder.map(function (key, idx) {
+      const m = getMeta(key);
+      if (!m) return '';
+      const isCustom = key.indexOf(CUSTOM_PREFIX) === 0;
+      return '<div class="module-row' + (m.visible ? '' : ' hidden-row') + '" data-drag-key="' + esc(key) + '">' +
+        '<div class="module-row-top">' +
+          '<span class="drag-handle" draggable="true" title="按住拖拽排序">⠿</span>' +
+          '<input class="module-title-input" type="text" value="' + esc(m.title) + '" data-module-title="' + esc(key) + '" aria-label="模块名称" />' +
+          '<button class="col-tag' + (m.visible ? ' active' : '') + '" data-action="module-toggle" data-key="' + esc(key) + '">' + (m.visible ? '显示' : '隐藏') + '</button>' +
+        '</div>' +
+        '<div class="module-row-bottom">' +
+          '<span class="module-order-num">' + (idx + 1) + '</span>' +
+          '<button class="bar-btn" data-action="module-move" data-key="' + esc(key) + '" data-dir="-1"' + (idx === 0 ? ' disabled' : '') + '>↑ 上移</button>' +
+          '<button class="bar-btn" data-action="module-move" data-key="' + esc(key) + '" data-dir="1"' + (idx === state.sectionOrder.length - 1 ? ' disabled' : '') + '>↓ 下移</button>' +
+          (isSidebar ? '<button class="bar-btn' + (m.column === 'side' ? ' active' : '') + '" data-action="module-column" data-key="' + esc(key) + '">' + (m.column === 'side' ? '左栏' : '右栏') + '</button>' : '') +
+          (isCustom ? '<button class="bar-btn danger" data-action="module-remove" data-key="' + esc(key) + '">删除</button>' : '') +
+        '</div>' +
+      '</div>';
+    }).join('');
+    $('modulePanelBody').innerHTML =
+      '<p class="popover-tip">拖动 ⠿ 或点「上移 / 下移」调整顺序；隐藏后内容仍保留。' +
+      (isSidebar ? '双栏模板下可用「左栏 / 右栏」分配位置。' : '') + '</p>' +
+      '<div class="module-list" id="moduleList">' + rows + '</div>' +
+      '<div class="module-panel-foot">' +
+        '<button class="module-add-btn" data-action="module-add">+ 添加自定义模块</button>' +
+        '<button class="link-btn" data-action="module-default-order">恢复默认顺序</button>' +
+      '</div>';
+  }
+
+  function refreshEditorForModule() {
+    const pos = editorBody.scrollTop;
+    renderEditor();
+    editorBody.scrollTop = pos;
+  }
+
+  function toggleModuleVisible(key) {
+    const meta = getMeta(key);
+    if (!meta) return;
+    meta.visible = !meta.visible;
+    renderPreview();
+    renderModulePanel();
+    refreshEditorForModule();
+    markDirty();
+    showToast(meta.visible ? '已显示：' + meta.title : '已隐藏：' + meta.title);
+  }
+
+  function toggleModuleColumn(key) {
+    const meta = getMeta(key);
+    if (!meta) return;
+    meta.column = meta.column === 'side' ? 'main' : 'side';
+    renderPreview();
+    renderModulePanel();
+    refreshEditorForModule();
+    markDirty();
+    showToast('已移至' + (meta.column === 'side' ? '左栏：' : '右栏：') + meta.title);
+  }
+
+  function resetModuleOrder() {
+    const custom = state.sectionOrder.filter(function (k) { return k.indexOf(CUSTOM_PREFIX) === 0; });
+    state.sectionOrder = DEFAULT_ORDER.slice().concat(custom);
+    renderPreview();
+    renderModulePanel();
+    refreshEditorForModule();
+    markDirty();
+    showToast('已恢复默认模块顺序');
+  }
+
+  function reorderModule(key, dir) {
+    const idx = state.sectionOrder.indexOf(key);
+    const next = idx + dir;
+    if (idx < 0 || next < 0 || next >= state.sectionOrder.length) return;
+    const tmp = state.sectionOrder[idx];
+    state.sectionOrder[idx] = state.sectionOrder[next];
+    state.sectionOrder[next] = tmp;
+    renderPreview();
+    renderModulePanel();
+    refreshEditorForModule();
+    markDirty();
+  }
+
+  function moveModuleBefore(fromKey, toKey) {
+    if (fromKey === toKey) return;
+    const order = state.sectionOrder;
+    const from = order.indexOf(fromKey);
+    if (from < 0) return;
+    order.splice(from, 1);
+    const to = order.indexOf(toKey);
+    order.splice(to < 0 ? order.length : to, 0, fromKey);
+    renderPreview();
+    renderModulePanel();
+    refreshEditorForModule();
+    markDirty();
+    showToast('模块顺序已更新');
+  }
+
+  function addCustomModule() {
+    const id = 'm' + Math.random().toString(36).slice(2, 8);
+    state.customModules[id] = { title: '自定义模块', visible: true, column: 'main', style: 'bullets', content: '', entries: [] };
+    const key = CUSTOM_PREFIX + id;
+    state.sectionOrder.push(key);
+    activeTab = key;
+    renderEditor();
+    renderPreview();
+    renderModulePanel();
+    markDirty();
+    setPopover(null);
+    showToast('已添加自定义模块');
+  }
+
+  function removeModule(key) {
+    const meta = getMeta(key);
+    if (!meta) return;
+    if (!confirm('确定删除模块「' + meta.title + '」吗？')) return;
+    state.sectionOrder = state.sectionOrder.filter(function (k) { return k !== key; });
+    if (key.indexOf(CUSTOM_PREFIX) === 0) {
+      delete state.customModules[key.slice(CUSTOM_PREFIX.length)];
+    }
+    if (activeTab === key) activeTab = 'basics';
+    renderEditor();
+    renderPreview();
+    renderModulePanel();
+    markDirty();
+    showToast('模块已删除');
+  }
+
+  /* ============ 预览渲染 ============ */
+  function bullets(text) {
+    const lines = String(text || '').split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+    if (!lines.length) return '';
+    return '<ul class="r-bullets">' + lines.map(function (line) {
+      const clean = line.replace(/^(?:[-•*·]\s*|\d+[.、)]\s*)/, '');
+      return '<li>' + esc(clean) + '</li>';
+    }).join('') + '</ul>';
+  }
+
+  function plainText(text) {
+    const lines = String(text || '').split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+    return lines.length ? '<p class="r-plain">' + lines.map(esc).join('<br />') + '</p>' : '';
+  }
+
+  function contactList() {
+    const fields = (state.basics.infoFields || []).filter(function (f) {
+      return (f.label && f.label.trim()) || (f.value && f.value.trim());
+    });
+    if (!fields.length) return '';
+    return '<div class="r-info-grid">' + fields.map(function (f) {
+      const label = (f.label || '').trim();
+      const value = (f.value || '').trim();
+      return '<div class="r-info-col">' +
+        (label ? '<span class="r-info-label">' + esc(label) + '：</span>' : '') +
+        (value ? '<span class="r-info-value">' + esc(value) + '</span>' : '') +
+      '</div>';
+    }).join('') + '</div>';
+  }
+
+  function photoHtml() {
+    const mode = state.settings.photoMode || (state.settings.showPhoto ? 'show' : 'hide');
+    if (mode === 'hide') return '';
+    if (mode === 'placeholder') return '<div class="r-photo r-photo-placeholder" aria-hidden="true"></div>';
+    return state.basics.photo
+      ? '<div class="r-photo"><img src="' + esc(state.basics.photo) + '" alt="证件照" /></div>'
+      : '';
+  }
+
+  function section(title, inner) {
+    if (!inner) return '';
+    return '<section class="r-section"><h2 class="r-sec-title">' + esc(title) + '</h2>' + inner + '</section>';
+  }
+
+  function educationItems(compact) {
+    return state.education.map(function (it) {
+      const main = [it.school, it.degree, it.major].filter(Boolean).map(esc).join(' · ');
+      return '<div class="r-item">' +
+        '<div class="r-item-head"><div class="r-item-main">' +
+          (it.school ? '<span class="r-org">' + esc(it.school) + '</span>' : '') +
+          (it.degree || it.major ? '<span class="r-sub">' + [it.degree, it.major].filter(Boolean).map(esc).join(' · ') + '</span>' : '') +
+        '</div>' + (it.date ? '<span class="r-date">' + esc(it.date) + '</span>' : '') + '</div>' +
+        (compact ? plainText(it.description) : bullets(it.description)) +
+      '</div>';
+    }).join('');
+  }
+
+  function experienceItems() {
+    return state.experience.map(function (it) {
+      return '<div class="r-item">' +
+        '<div class="r-item-head"><div class="r-item-main">' +
+          (it.company ? '<span class="r-org">' + esc(it.company) + '</span>' : '') +
+          (it.role ? '<span class="r-sub">' + esc(it.role) + '</span>' : '') +
+          (it.location ? '<span class="r-extra">| ' + esc(it.location) + '</span>' : '') +
+        '</div>' + (it.date ? '<span class="r-date">' + esc(it.date) + '</span>' : '') + '</div>' +
+        bullets(it.description) +
+      '</div>';
+    }).join('');
+  }
+
+  function projectItems() {
+    return state.projects.map(function (it) {
+      return '<div class="r-item">' +
+        '<div class="r-item-head"><div class="r-item-main">' +
+          (it.name ? '<span class="r-org">' + esc(it.name) + '</span>' : '') +
+          (it.role ? '<span class="r-sub">' + esc(it.role) + '</span>' : '') +
+          (it.link ? '<span class="r-extra">' + esc(it.link) + '</span>' : '') +
+        '</div>' + (it.date ? '<span class="r-date">' + esc(it.date) + '</span>' : '') + '</div>' +
+        plainText(it.summary) +
+        bullets(it.description) +
+      '</div>';
+    }).join('');
+  }
+
+  function skillItems() {
+    return state.skills.map(function (it) {
+      if (!it.category && !it.items) return '';
+      return '<div class="r-skill-row">' +
+        (it.category ? '<span class="r-skill-cat">' + esc(it.category) + '：</span>' : '') +
+        '<span class="r-skill-val">' + esc(it.items || '') + '</span>' +
+      '</div>';
+    }).join('');
+  }
+
+  function awardItems() {
+    return state.awards.map(function (it) {
+      return '<div class="r-item">' +
+        '<div class="r-item-head"><div class="r-item-main">' +
+          (it.title ? '<span class="r-org">' + esc(it.title) + '</span>' : '') +
+          (it.description ? '<span class="r-extra">' + esc(it.description) + '</span>' : '') +
+        '</div>' + (it.date ? '<span class="r-date">' + esc(it.date) + '</span>' : '') + '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  function renderSectionBody(key) {
+    if (key === 'summary') return plainText(state.summary);
+    if (key === 'experience') return experienceItems();
+    if (key === 'projects') return projectItems();
+    if (key === 'education') return educationItems(state.settings.template === 'sidebar');
+    if (key === 'skills') return skillItems();
+    if (key === 'awards') return awardItems();
+    if (key.indexOf(CUSTOM_PREFIX) === 0) {
+      const cm = state.customModules[key.slice(CUSTOM_PREFIX.length)];
+      if (!cm) return '';
+      if (cm.style === 'entries') return customEntryItems(cm.entries);
+      return cm.style === 'text' ? plainText(cm.content) : bullets(cm.content);
+    }
+    return '';
+  }
+
+  function customEntryItems(entries) {
+    return (entries || []).map(function (it) {
+      return '<div class="r-item">' +
+        '<div class="r-item-head"><div class="r-item-main">' +
+          (it.title ? '<span class="r-org">' + esc(it.title) + '</span>' : '') +
+          (it.subtitle ? '<span class="r-sub">' + esc(it.subtitle) + '</span>' : '') +
+        '</div>' + (it.date ? '<span class="r-date">' + esc(it.date) + '</span>' : '') + '</div>' +
+        bullets(it.description) +
+      '</div>';
+    }).join('');
+  }
+
+  function renderOrderedSections(column) {
+    return state.sectionOrder.map(function (key) {
+      const meta = getMeta(key);
+      if (!meta || !meta.visible) return '';
+      if (column && meta.column !== column) return '';
+      return section(meta.title, renderSectionBody(key));
+    }).join('');
+  }
+
+  function renderPreview() {
+    const s = state.settings;
+    const b = state.basics;
+    resumePaper.className = 'resume-paper template-' + s.template +
+      ' paper-font-' + s.font +
+      (s.density === 'compact' ? ' paper-density-compact' : '');
+
+    if (s.template === 'sidebar') {
+      const side =
+        '<div class="r-side">' +
+          photoHtml() +
+          '<h1 class="r-name">' + esc(b.name || '你的姓名') + '</h1>' +
+          contactList() +
+          renderOrderedSections('side') +
+        '</div>';
+      const main =
+        '<div class="r-main">' +
+          renderOrderedSections('main') +
+        '</div>';
+      resumePaper.innerHTML = side + main;
+    } else {
+      const header =
+        '<header class="r-header">' +
+          '<div class="r-identity">' +
+            '<h1 class="r-name">' + esc(b.name || '你的姓名') + '</h1>' +
+            contactList() +
+          '</div>' +
+          photoHtml() +
+        '</header>';
+      resumePaper.innerHTML = header + renderOrderedSections(null);
+    }
+  }
+
+  /* ============ 缩放 ============ */
+  function setZoom(value) {
+    zoom = Math.max(0.4, Math.min(1.2, Math.round(value * 100) / 100));
+    paperStage.style.zoom = zoom;
+    $('zoomValue').textContent = Math.round(zoom * 100) + '%';
+  }
+
+  function fitWidth() {
+    const avail = previewScroll.clientWidth - 56;
+    setZoom(avail / 794);
+  }
+
+  /* ============ 事件 ============ */
+  editorBody.addEventListener('input', function (e) {
+    const el = e.target;
+    if (el.dataset.moduleTitle) {
+      const meta = getMeta(el.dataset.moduleTitle);
+      if (!meta) return;
+      meta.title = el.value;
+      renderTabs();
+      renderPreview();
+      document.querySelectorAll('[data-module-title]').forEach(function (inp) {
+        if (inp.dataset.moduleTitle === el.dataset.moduleTitle && inp !== el) inp.value = el.value;
+      });
+      markDirty();
+      return;
+    }
+    if (el.dataset.customId) {
+      const cm = state.customModules[el.dataset.customId];
+      if (!cm) return;
+      cm[el.dataset.customField] = el.value;
+      renderPreview();
+      markDirty();
+      return;
+    }
+    if (el.dataset.entryId) {
+      const cm = state.customModules[el.dataset.entryId];
+      const entry = cm && (cm.entries || [])[Number(el.dataset.entryIndex)];
+      if (!entry) return;
+      entry[el.dataset.field] = el.value;
+      if (el.dataset.field === 'title') {
+        const titleEl = el.closest('.item-card').querySelector('.item-card-title');
+        if (titleEl) titleEl.textContent = (Number(el.dataset.entryIndex) + 1) + '. ' + (el.value || '新条目');
+      }
+      renderPreview();
+      markDirty();
+      return;
+    }
+    if (el.dataset.infoId) {
+      const f = (state.basics.infoFields || []).find(function (x) { return x.id === el.dataset.infoId; });
+      if (!f) return;
+      f[el.dataset.infoProp] = el.value;
+      renderPreview();
+      markDirty();
+      return;
+    }
+    const field = el.dataset.field;
+    if (!field) return;
+    if (el.dataset.single === 'basics') {
+      state.basics[field] = el.value;
+    } else if (el.dataset.single === 'summary') {
+      state.summary = el.value;
+    } else if (el.dataset.list) {
+      const item = state[el.dataset.list][Number(el.dataset.index)];
+      if (item) item[field] = el.value;
+      if (field === LIST_DEFS[el.dataset.list].fields[0].key) {
+        const titleEl = el.closest('.item-card').querySelector('.item-card-title');
+        if (titleEl) titleEl.textContent = (Number(el.dataset.index) + 1) + '. ' + (el.value || LIST_DEFS[el.dataset.list].title);
+      }
+    }
+    renderPreview();
+    markDirty();
+  });
+
+  function handleEditorClick(e) {
+    const btn = e.target.closest('[data-action]');
+    if (!btn) return;
+    const action = btn.dataset.action;
+
+    if (action !== 'tab') e.stopPropagation();
+
+    if (action === 'tab') {
+      activeTab = btn.dataset.tab;
+      renderEditor();
+    } else if (action === 'add-custom') {
+      addCustomModule();
+    } else if (action === 'open-modules') {
+      setPopover('module');
+    } else if (action === 'setting') {
+      const key = btn.dataset.key;
+      const val = btn.dataset.value;
+      if (key === 'photoMode' && ['show', 'placeholder', 'hide'].indexOf(val) === -1) return;
+      applySetting(key, val, btn.textContent.trim());
+    } else if (action === 'module-move') {
+      reorderModule(btn.dataset.key, Number(btn.dataset.dir));
+    } else if (action === 'module-toggle') {
+      toggleModuleVisible(btn.dataset.key);
+    } else if (action === 'module-column') {
+      toggleModuleColumn(btn.dataset.key);
+    } else if (action === 'module-remove') {
+      removeModule(btn.dataset.key);
+    } else if (action === 'add') {
+      state[btn.dataset.list].push(emptyItem(btn.dataset.list));
+      renderEditor();
+      renderPreview();
+      markDirty();
+    } else if (action === 'remove') {
+      state[btn.dataset.list].splice(Number(btn.dataset.index), 1);
+      renderEditor();
+      renderPreview();
+      markDirty();
+    } else if (action === 'move') {
+      const list = state[btn.dataset.list];
+      const idx = Number(btn.dataset.index);
+      const next = idx + Number(btn.dataset.dir);
+      if (next < 0 || next >= list.length) return;
+      const tmp = list[idx];
+      list[idx] = list[next];
+      list[next] = tmp;
+      renderEditor();
+      renderPreview();
+      markDirty();
+    } else if (action === 'custom-style') {
+      const cm = state.customModules[btn.dataset.id];
+      if (!cm) return;
+      cm.style = btn.dataset.style;
+      renderEditor();
+      renderPreview();
+      markDirty();
+    } else if (action === 'custom-title-preset') {
+      const cm = state.customModules[btn.dataset.id];
+      if (!cm) return;
+      cm.title = btn.dataset.title;
+      renderTabs();
+      renderPreview();
+      renderModulePanel();
+      refreshEditorForModule();
+      markDirty();
+      showToast('模块标题已设为：' + cm.title);
+    } else if (action === 'entry-add') {
+      const cm = state.customModules[btn.dataset.id];
+      if (!cm) return;
+      if (!Array.isArray(cm.entries)) cm.entries = [];
+      cm.entries.push({ title: '', subtitle: '', date: '', description: '' });
+      renderEditor();
+      renderPreview();
+      markDirty();
+    } else if (action === 'entry-remove') {
+      const cm = state.customModules[btn.dataset.id];
+      if (!cm || !cm.entries) return;
+      cm.entries.splice(Number(btn.dataset.index), 1);
+      renderEditor();
+      renderPreview();
+      markDirty();
+    } else if (action === 'entry-move') {
+      const cm = state.customModules[btn.dataset.id];
+      const idx = Number(btn.dataset.index);
+      const next = idx + Number(btn.dataset.dir);
+      if (!cm || !cm.entries || next < 0 || next >= cm.entries.length) return;
+      const tmp = cm.entries[idx];
+      cm.entries[idx] = cm.entries[next];
+      cm.entries[next] = tmp;
+      renderEditor();
+      renderPreview();
+      markDirty();
+    } else if (action === 'photo-upload') {
+      $('photoFile').click();
+    } else if (action === 'photo-clear') {
+      state.basics.photo = '';
+      renderEditor();
+      renderPreview();
+      markDirty();
+    } else if (action === 'info-add' || action === 'info-preset') {
+      const fields = state.basics.infoFields || (state.basics.infoFields = []);
+      fields.push({ id: uid(), label: action === 'info-preset' ? btn.dataset.label : '', value: '' });
+      refreshEditorForModule();
+      renderPreview();
+      markDirty();
+      if (action === 'info-preset') {
+        const first = editorBody.querySelector('.info-row:last-child .info-value-input');
+        if (first) first.focus();
+      }
+    } else if (action === 'info-remove') {
+      const fields = state.basics.infoFields || [];
+      const idx = fields.findIndex(function (f) { return f.id === btn.dataset.id; });
+      if (idx < 0) return;
+      fields.splice(idx, 1);
+      refreshEditorForModule();
+      renderPreview();
+      markDirty();
+    } else if (action === 'info-move') {
+      const fields = state.basics.infoFields || [];
+      const idx = fields.findIndex(function (f) { return f.id === btn.dataset.id; });
+      const next = idx + Number(btn.dataset.dir);
+      if (idx < 0 || next < 0 || next >= fields.length) return;
+      const tmp = fields[idx];
+      fields[idx] = fields[next];
+      fields[next] = tmp;
+      refreshEditorForModule();
+      renderPreview();
+      markDirty();
+    }
+  }
+  editorBody.addEventListener('click', handleEditorClick);
+  editorTabs.addEventListener('click', handleEditorClick);
+
+  let tabDragKey = null;
+  editorTabs.addEventListener('dragstart', function (e) {
+    const tab = e.target.closest('.editor-tab[data-drag-key]');
+    if (!tab) return;
+    tabDragKey = tab.dataset.dragKey;
+    tab.classList.add('dragging');
+    if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+  });
+  editorTabs.addEventListener('dragover', function (e) {
+    if (!tabDragKey) return;
+    e.preventDefault();
+    const tab = e.target.closest('.editor-tab[data-drag-key]');
+    editorTabs.querySelectorAll('.editor-tab').forEach(function (t) {
+      t.classList.toggle('drag-over', t === tab && t.dataset.dragKey !== tabDragKey);
+    });
+  });
+  editorTabs.addEventListener('drop', function (e) {
+    if (!tabDragKey) return;
+    e.preventDefault();
+    const tab = e.target.closest('.editor-tab[data-drag-key]');
+    if (tab && tab.dataset.dragKey !== tabDragKey) moveModuleBefore(tabDragKey, tab.dataset.dragKey);
+    tabDragKey = null;
+  });
+  editorTabs.addEventListener('dragend', function () {
+    tabDragKey = null;
+    editorTabs.querySelectorAll('.editor-tab').forEach(function (t) {
+      t.classList.remove('dragging', 'drag-over');
+    });
+  });
+
+  const modulePanel = $('modulePanel');
+  const modulePanelBody = $('modulePanelBody');
+  const stylePanel = $('stylePanel');
+  const styleBtn = $('styleBtn');
+  const stylePanelBody = $('stylePanelBody');
+  const samplePanel = $('samplePanel');
+  const samplePanelBody = $('samplePanelBody');
+  const sampleBtn = $('sampleBtn');
+
+  function renderSamplePanel() {
+    samplePanelBody.innerHTML =
+      '<div class="sample-list">' + SAMPLE_PRESETS.map(function (p) {
+        return '<button class="sample-card' + (currentSampleId === p.id ? ' active' : '') + '" data-action="load-sample" data-sample="' + p.id + '">' +
+          '<span class="sample-card-name">' + esc(p.name) + (currentSampleId === p.id ? '<span class="sample-current">当前</span>' : '') + '</span>' +
+          '<span class="sample-card-desc">' + esc(p.desc) + '</span>' +
+        '</button>';
+      }).join('') + '</div>' +
+      '<p class="popover-tip" style="margin:10px 0 0">载入示例会替换当前简历内容，样式设置保持不变；也可随时点左下角「清空内容」从零开始。</p>';
+  }
+
+  function setPopover(name) {
+    const mod = name === 'module';
+    const sty = name === 'style';
+    const smp = name === 'sample';
+    modulePanel.hidden = !mod;
+    stylePanel.hidden = !sty;
+    samplePanel.hidden = !smp;
+    styleBtn.classList.toggle('active', sty);
+    sampleBtn.classList.toggle('active', smp);
+    renderTabs();
+    if (mod) renderModulePanel();
+    if (sty) renderStylePanel();
+    if (smp) renderSamplePanel();
+  }
+
+  function applySetting(key, val, label) {
+    state.settings[key] = val;
+    applyTheme();
+    renderStylePanel();
+    renderPreview();
+    if (key === 'template') {
+      renderModulePanel();
+      refreshEditorForModule();
+    }
+    if (key === 'photoMode') {
+      state.settings.showPhoto = val !== 'hide';
+      refreshEditorForModule();
+    }
+    markDirty();
+    showToast('已设为：' + label);
+  }
+
+  $('saveBtn').addEventListener('click', saveNow);
+  styleBtn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    setPopover(stylePanel.hidden ? 'style' : null);
+  });
+  sampleBtn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    setPopover(samplePanel.hidden ? 'sample' : null);
+  });
+  $('moduleCloseBtn').addEventListener('click', function () { setPopover(null); });
+  $('styleCloseBtn').addEventListener('click', function () { setPopover(null); });
+  $('sampleCloseBtn').addEventListener('click', function () { setPopover(null); });
+  modulePanel.addEventListener('click', function (e) { e.stopPropagation(); });
+  stylePanel.addEventListener('click', function (e) { e.stopPropagation(); });
+  samplePanel.addEventListener('click', function (e) { e.stopPropagation(); });
+  document.addEventListener('click', function () { setPopover(null); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') setPopover(null);
+  });
+
+  modulePanelBody.addEventListener('click', function (e) {
+    const btn = e.target.closest('[data-action]');
+    if (!btn) return;
+    const action = btn.dataset.action;
+    const key = btn.dataset.key;
+    const meta = key ? getMeta(key) : null;
+    if (action === 'module-move') {
+      reorderModule(key, Number(btn.dataset.dir));
+    } else if (action === 'module-toggle' && meta) {
+      toggleModuleVisible(key);
+    } else if (action === 'module-column' && meta) {
+      toggleModuleColumn(key);
+    } else if (action === 'module-add') {
+      addCustomModule();
+    } else if (action === 'module-default-order') {
+      resetModuleOrder();
+    } else if (action === 'module-remove') {
+      removeModule(key);
+    }
+  });
+
+  modulePanelBody.addEventListener('input', function (e) {
+    const key = e.target.dataset.moduleTitle;
+    if (!key) return;
+    const meta = getMeta(key);
+    if (!meta) return;
+    meta.title = e.target.value;
+    renderTabs();
+    renderPreview();
+    if (activeTab === key) {
+      const barInput = editorBody.querySelector('.module-bar-title');
+      if (barInput) barInput.value = e.target.value;
+    }
+    markDirty();
+  });
+
+  let dragKey = null;
+  modulePanelBody.addEventListener('dragstart', function (e) {
+    const row = e.target.closest('.module-row');
+    if (!row) return;
+    dragKey = row.dataset.dragKey;
+    if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+  });
+  modulePanelBody.addEventListener('dragover', function (e) {
+    if (!dragKey) return;
+    e.preventDefault();
+    const row = e.target.closest('.module-row');
+    modulePanelBody.querySelectorAll('.module-row').forEach(function (r) {
+      r.classList.toggle('drag-over', r === row && r.dataset.dragKey !== dragKey);
+    });
+  });
+  modulePanelBody.addEventListener('drop', function (e) {
+    if (!dragKey) return;
+    e.preventDefault();
+    const row = e.target.closest('.module-row');
+    if (row && row.dataset.dragKey !== dragKey) moveModuleBefore(dragKey, row.dataset.dragKey);
+    dragKey = null;
+  });
+  modulePanelBody.addEventListener('dragend', function () {
+    dragKey = null;
+    modulePanelBody.querySelectorAll('.module-row').forEach(function (r) { r.classList.remove('drag-over'); });
+  });
+
+  stylePanelBody.addEventListener('click', function (e) {
+    const btn = e.target.closest('[data-action="setting"]');
+    if (!btn) return;
+    const key = btn.dataset.key;
+    let val = btn.dataset.value;
+    let label = btn.textContent.trim();
+    if (key === 'photoMode' && ['show', 'placeholder', 'hide'].indexOf(val) === -1) return;
+    if (key === 'color') {
+      val = (val || '').toLowerCase();
+      label = '主题色 ' + val;
+    }
+    if (state.settings[key] === val) return;
+    applySetting(key, val, label);
+  });
+  stylePanelBody.addEventListener('input', function (e) {
+    if (e.target.id !== 'customColorInput') return;
+    const val = e.target.value.toLowerCase();
+    if (state.settings.color === val) return;
+    state.settings.color = val;
+    applyTheme();
+    renderPreview();
+    markDirty();
+    showToast('已设为：自定义主题色 ' + val);
+  });
+
+  samplePanelBody.addEventListener('click', function (e) {
+    const btn = e.target.closest('[data-action="load-sample"]');
+    if (!btn) return;
+    const preset = SAMPLE_PRESETS.find(function (p) { return p.id === btn.dataset.sample; });
+    if (!preset) return;
+    if (currentSampleId !== preset.id && !confirm('载入「' + preset.name + '」会替换当前简历内容，确定继续吗？')) return;
+    const settings = Object.assign({}, state.settings);
+    state = preset.build();
+    state.settings = settings;
+    currentSampleId = preset.id;
+    activeTab = 'basics';
+    applyTheme();
+    renderEditor();
+    renderPreview();
+    renderModulePanel();
+    renderSamplePanel();
+    markDirty();
+    setPopover(null);
+    showToast('已载入：' + preset.name);
+  });
+
+  $('toggleEditorBtn').addEventListener('click', function () {
+    $('app').classList.toggle('editor-collapsed');
+  });
+  $('zoomInBtn').addEventListener('click', function () { setZoom(zoom + 0.05); });
+  $('zoomOutBtn').addEventListener('click', function () { setZoom(zoom - 0.05); });
+  $('fitBtn').addEventListener('click', fitWidth);
+  $('printBtn').addEventListener('click', function () { window.print(); });
+
+  $('exportBtn').addEventListener('click', function () {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = '简历-' + (state.basics.name || '未命名') + '.json';
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('简历数据已导出');
+  });
+
+  $('importBtn').addEventListener('click', function () {
+    $('importFile').click();
+  });
+
+  $('photoFile').addEventListener('change', function (e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      showToast('图片请小于 2MB');
+      e.target.value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = function () {
+      compressImage(reader.result, function (dataUrl) {
+        state.basics.photo = dataUrl;
+        renderEditor();
+        renderPreview();
+        markDirty();
+        showToast('头像已更新');
+      });
+      e.target.value = '';
+    };
+    reader.readAsDataURL(file);
+  });
+
+  $('importFile').addEventListener('change', function (e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function () {
+      try {
+        state = normalizeData(JSON.parse(reader.result));
+        currentSampleId = '';
+        applyTheme();
+        renderEditor();
+        renderPreview();
+        renderModulePanel();
+        markDirty();
+        showToast('简历数据已导入');
+      } catch (err) {
+        showToast('文件格式不正确，请选择导出的 JSON 文件');
+      }
+      e.target.value = '';
+    };
+    reader.readAsDataURL(file);
+  });
+
+  function compressImage(src, done) {
+    const img = new Image();
+    img.onload = function () {
+      const maxW = 320, maxH = 420;
+      const ratio = Math.min(maxW / img.width, maxH / img.height, 1);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * ratio);
+      canvas.height = Math.round(img.height * ratio);
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      done(canvas.toDataURL('image/jpeg', 0.85));
+    };
+    img.onerror = function () { showToast('图片读取失败'); };
+    img.src = src;
+  }
+
+  $('clearBtn').addEventListener('click', function () {
+    if (!confirm('确定清空全部简历内容吗？样式设置会保留。')) return;
+    state = blankData(state.settings);
+    currentSampleId = '';
+    renderEditor();
+    renderPreview();
+    renderModulePanel();
+    markDirty();
+    showToast('内容已清空');
+  });
+
+  if (hasSavedData) {
+    saveState.textContent = '已加载本地保存';
+    saveState.classList.add('saved');
+  }
+  applyTheme();
+  renderEditor();
+  renderPreview();
+  setZoom(zoom);
+})();

@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>简历制作工具 · VC Maker</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark">VC</span>
+        <span class="brand-name">简历制作工具</span>
+        <span class="save-state" id="saveState">尚未保存</span>
+        <button class="btn btn-ghost btn-save" id="saveBtn" title="保存当前简历到浏览器本地">保存</button>
+      </div>
+      <div class="topbar-actions">
+        <button class="btn btn-ghost style-trigger" id="styleBtn" title="打开样式设置">
+          <span class="style-trigger-dot" id="styleDot"></span>
+          <span>样式设置</span>
+          <span class="style-trigger-current" id="styleCurrent">经典单栏</span>
+        </button>
+        <span class="topbar-divider"></span>
+        <button class="btn btn-ghost" id="importBtn" title="导入 JSON 简历数据">导入</button>
+        <button class="btn btn-ghost" id="exportBtn" title="导出 JSON 简历数据">导出</button>
+        <button class="btn btn-ghost" id="sampleBtn" title="按职业切换示例简历">示例</button>
+        <button class="btn btn-primary" id="printBtn">导出 PDF / 打印</button>
+        <input type="file" id="importFile" accept="application/json,.json" hidden />
+        <input type="file" id="photoFile" accept="image/*" hidden />
+      </div>
+    </header>
+
+    <div class="popover-panel" id="stylePanel" hidden>
+      <div class="popover-head">
+        <div>
+          <h3>样式设置</h3>
+          <p>调整模板与排版，实时生效</p>
+        </div>
+        <button class="btn btn-icon" id="styleCloseBtn" title="关闭">✕</button>
+      </div>
+      <div class="popover-body" id="stylePanelBody"></div>
+    </div>
+
+    <div class="popover-panel" id="samplePanel" hidden>
+      <div class="popover-head">
+        <div>
+          <h3>选择示例简历</h3>
+          <p>按职业一键载入，载入后可自由修改所有内容</p>
+        </div>
+        <button class="btn btn-icon" id="sampleCloseBtn" title="关闭">✕</button>
+      </div>
+      <div class="popover-body" id="samplePanelBody"></div>
+    </div>
+
+    <main class="workspace">
+      <aside class="editor-pane" id="editorPane">
+        <div class="editor-tabs" id="editorTabs"></div>
+        <div class="editor-body" id="editorBody"></div>
+        <div class="popover-panel" id="modulePanel" hidden>
+          <div class="popover-head">
+            <div>
+              <h3>模块管理</h3>
+              <p>拖拽或点击箭头调整顺序，支持改名、隐藏与自定义模块</p>
+            </div>
+            <button class="btn btn-icon" id="moduleCloseBtn" title="关闭">✕</button>
+          </div>
+          <div class="popover-body" id="modulePanelBody"></div>
+        </div>
+        <div class="editor-footer">
+          <span>修改后请点顶栏「保存」写入本地</span>
+          <button class="link-btn" id="clearBtn">清空内容</button>
+        </div>
+      </aside>
+
+      <section class="preview-pane">
+        <div class="preview-toolbar">
+          <div class="preview-toolbar-left">
+            <button class="btn btn-icon" id="toggleEditorBtn" title="收起/展开编辑区">◧</button>
+            <span class="preview-title">实时预览</span>
+            <span class="preview-hint">A4 · 210 × 297 mm</span>
+          </div>
+          <div class="preview-toolbar-right">
+            <button class="btn btn-icon" id="zoomOutBtn" title="缩小">−</button>
+            <span class="zoom-value" id="zoomValue">100%</span>
+            <button class="btn btn-icon" id="zoomInBtn" title="放大">+</button>
+            <button class="btn btn-ghost btn-sm" id="fitBtn">适应宽度</button>
+          </div>
+        </div>
+        <div class="preview-scroll" id="previewScroll">
+          <div class="paper-stage" id="paperStage">
+            <article class="resume-paper" id="resumePaper"></article>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

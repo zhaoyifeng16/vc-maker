@@ -23,7 +23,7 @@
           <span class="style-trigger-current" id="styleCurrent">经典单栏</span>
         </button>
         <span class="topbar-divider"></span>
-        <button class="btn btn-ghost" id="importBtn" title="导入 JSON 简历数据">导入</button>
+        <button class="btn btn-ghost" id="importBtn" title="从本地文件或链接导入简历">导入</button>
         <button class="btn btn-ghost" id="exportBtn" title="导出 JSON 简历数据">导出</button>
         <button class="btn btn-ghost" id="sampleBtn" title="按职业切换示例简历">示例</button>
         <button class="btn btn-primary" id="printBtn">导出 PDF / 打印</button>
@@ -41,6 +41,48 @@
         <button class="btn btn-icon" id="styleCloseBtn" title="关闭">✕</button>
       </div>
       <div class="popover-body" id="stylePanelBody"></div>
+    </div>
+
+    <div class="popover-panel" id="importPanel" hidden>
+      <div class="popover-head">
+        <div>
+          <h3>导入简历</h3>
+          <p>支持本地 JSON 文件或可访问的 JSON 链接</p>
+        </div>
+        <button class="btn btn-icon" id="importCloseBtn" title="关闭">✕</button>
+      </div>
+      <div class="popover-body">
+        <button class="import-local-btn" id="importLocalBtn" type="button">
+          <span class="import-local-title">选择本地 JSON 文件</span>
+          <span class="import-local-desc">从电脑中选择之前导出的简历文件</span>
+        </button>
+        <div class="import-divider"><span>或从链接导入</span></div>
+        <div class="field">
+          <label for="importUrl">JSON 链接</label>
+          <textarea id="importUrl" rows="3" placeholder="https://example.com/resume.json"></textarea>
+        </div>
+        <div class="field">
+          <label>备用镜像（仅 GitHub 链接生效，点击选择）</label>
+          <div class="import-mirror-list" id="importMirrors">
+            <button type="button" class="import-mirror-btn" data-mirror="direct">直连</button>
+            <button type="button" class="import-mirror-btn active" data-mirror="gh-proxy.com">gh-proxy.com</button>
+            <button type="button" class="import-mirror-btn" data-mirror="ghgo.de5.net">ghgo.de5.net</button>
+            <button type="button" class="import-mirror-btn" data-mirror="ghfast.top">ghfast.top</button>
+            <button type="button" class="import-mirror-btn" data-mirror="ghproxy.net">ghproxy.net</button>
+            <button type="button" class="import-mirror-btn" data-mirror="jsdelivr">jsDelivr</button>
+            <button type="button" class="import-mirror-btn" data-mirror="fastly">Fastly CDN</button>
+          </div>
+        </div>
+        <button class="btn btn-primary import-url-btn" id="importUrlBtn" type="button">从链接导入</button>
+        <div class="import-error" id="importError" hidden>
+          <div class="import-error-head">
+            <span>失败详情（可复制）</span>
+            <button type="button" class="import-error-copy" id="importErrorCopyBtn">复制</button>
+          </div>
+          <pre id="importErrorText"></pre>
+        </div>
+        <p class="popover-tip" style="margin:10px 0 0">优先使用所选镜像，若读取失败会自动尝试其他镜像；导入会校验内容哈希，与当前内容一致时自动跳过。</p>
+      </div>
     </div>
 
     <div class="popover-panel" id="samplePanel" hidden>

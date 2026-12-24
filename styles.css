@@ -527,6 +527,67 @@ button { cursor: pointer; }
 .quick-chip:hover { border-color: #cbd5e1; background: #f9fafb; }
 .quick-chip.active { border-color: var(--accent); color: var(--accent); background: rgba(var(--accent-rgb), .08); font-weight: 600; }
 
+/* ============ 导入浮层 ============ */
+#importPanel { width: 360px; }
+.import-local-btn {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  width: 100%; padding: 14px; text-align: left;
+  border: 1px dashed #cbd5e1; border-radius: 9px;
+  background: var(--ui-soft); cursor: pointer;
+  transition: border-color .15s, background .15s;
+}
+.import-local-btn:hover { border-color: var(--accent); background: rgba(var(--accent-rgb), .05); }
+.import-local-title { font-size: 13px; font-weight: 700; color: var(--ui-text); }
+.import-local-desc { font-size: 11.5px; color: var(--ui-muted); }
+.import-divider {
+  display: flex; align-items: center; gap: 10px;
+  margin: 14px 0; font-size: 11.5px; color: var(--ui-muted);
+}
+.import-divider::before, .import-divider::after {
+  content: ''; flex: 1; height: 1px; background: var(--ui-border);
+}
+#importUrl {
+  min-height: 78px;
+  resize: vertical;
+  line-height: 1.5;
+  word-break: break-all;
+}
+.import-mirror-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.import-mirror-btn {
+  padding: 5px 9px;
+  border: 1px solid var(--ui-border); border-radius: 6px;
+  background: #fff; color: #374151; font-size: 11.5px; cursor: pointer;
+  transition: border-color .15s, color .15s, background .15s;
+}
+.import-mirror-btn:hover { border-color: var(--accent); color: var(--accent); background: rgba(var(--accent-rgb), .06); }
+.import-mirror-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(var(--accent-rgb), .08); font-weight: 600; }
+.import-url-btn { width: 100%; }
+.import-url-btn:disabled { opacity: .6; cursor: wait; }
+.import-error {
+  margin-top: 10px;
+  border: 1px solid #f3c6c6; border-radius: 8px;
+  background: #fff7f7; overflow: hidden;
+  user-select: text; -webkit-user-select: text;
+}
+.import-error-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 6px 10px; font-size: 11.5px; font-weight: 600; color: #991b1b;
+  border-bottom: 1px solid #f3c6c6;
+}
+.import-error-copy {
+  border: 1px solid #e8a9a9; border-radius: 5px;
+  background: #fff; color: #991b1b; font-size: 11px;
+  padding: 2px 8px; cursor: pointer;
+}
+.import-error-copy:hover { background: #fee2e2; }
+.import-error pre {
+  margin: 0; padding: 9px 10px;
+  max-height: 160px; overflow: auto;
+  font: 11px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: #7f1d1d; white-space: pre-wrap; word-break: break-all;
+  user-select: text; -webkit-user-select: text;
+}
+
 /* ============ 示例选择浮层 ============ */
 #samplePanel { width: 340px; }
 .sample-list { display: flex; flex-direction: column; gap: 8px; }

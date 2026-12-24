@@ -506,6 +506,38 @@
     showToast._t = setTimeout(function () { toastEl.classList.remove('show'); }, 2200);
   }
 
+  let lastImportError = '';
+  function clearImportError() {
+    const box = $('importError');
+    if (box) { box.hidden = true; $('importErrorText').textContent = ''; }
+  }
+  function showImportError(text) {
+    const box = $('importError');
+    if (!box) return;
+    $('importErrorText').textContent = text;
+    box.hidden = false;
+  }
+  $('importErrorCopyBtn').addEventListener('click', function () {
+    const text = $('importErrorText').textContent || '';
+    if (!text) return;
+    const done = function () { showToast('失败详情已复制'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text, done); });
+    } else {
+      fallbackCopy(text, done);
+    }
+  });
+  function fallbackCopy(text, done) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) { showToast('复制失败，请手动选中文字复制'); }
+    document.body.removeChild(ta);
+  }
+
   function markDirty() {
     syncMeta(state);
     updateHashBadge();
@@ -1484,6 +1516,8 @@
   const samplePanel = $('samplePanel');
   const samplePanelBody = $('samplePanelBody');
   const sampleBtn = $('sampleBtn');
+  const importPanel = $('importPanel');
+  const importBtn = $('importBtn');
 
   function renderSamplePanel() {
     samplePanelBody.innerHTML =
@@ -1500,15 +1534,19 @@
     const mod = name === 'module';
     const sty = name === 'style';
     const smp = name === 'sample';
+    const imp = name === 'import';
     modulePanel.hidden = !mod;
     stylePanel.hidden = !sty;
     samplePanel.hidden = !smp;
+    importPanel.hidden = !imp;
     styleBtn.classList.toggle('active', sty);
     sampleBtn.classList.toggle('active', smp);
+    importBtn.classList.toggle('active', imp);
     renderTabs();
     if (mod) renderModulePanel();
     if (sty) renderStylePanel();
     if (smp) renderSamplePanel();
+    if (imp) $('importUrl').focus();
   }
 
   function applySetting(key, val, label) {
@@ -1537,12 +1575,18 @@
     e.stopPropagation();
     setPopover(samplePanel.hidden ? 'sample' : null);
   });
+  importBtn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    setPopover(importPanel.hidden ? 'import' : null);
+  });
   $('moduleCloseBtn').addEventListener('click', function () { setPopover(null); });
   $('styleCloseBtn').addEventListener('click', function () { setPopover(null); });
   $('sampleCloseBtn').addEventListener('click', function () { setPopover(null); });
+  $('importCloseBtn').addEventListener('click', function () { setPopover(null); });
   modulePanel.addEventListener('click', function (e) { e.stopPropagation(); });
   stylePanel.addEventListener('click', function (e) { e.stopPropagation(); });
   samplePanel.addEventListener('click', function (e) { e.stopPropagation(); });
+  importPanel.addEventListener('click', function (e) { e.stopPropagation(); });
   document.addEventListener('click', function () { setPopover(null); });
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') setPopover(null);
@@ -1681,8 +1725,194 @@
     showToast('简历数据已导出');
   });
 
-  $('importBtn').addEventListener('click', function () {
+  $('importLocalBtn').addEventListener('click', function () {
     $('importFile').click();
+  });
+
+  const GH_MIRROR_HOSTS = [
+    'gh-proxy.com', 'gh-proxy.org', 'ghgo.de5.net', 'ghfast.top',
+    'ghproxy.net', 'www.gh-proxy.cn', 'fastgit.cc'
+  ];
+
+  function parseGitHubUrl(input) {
+    let url = String(input || '').trim().replace(/#.*$/, '');
+    const prefixMatch = url.match(/^https?:\/\/([^/]+)\//i);
+    if (prefixMatch && GH_MIRROR_HOSTS.indexOf(prefixMatch[1].toLowerCase()) !== -1) {
+      let rest = url.slice(prefixMatch[0].length);
+      if (prefixMatch[1].toLowerCase() === 'www.gh-proxy.cn' && /^github\//i.test(rest)) {
+        rest = rest.slice(7);
+      }
+      url = /^https?:\/\//i.test(rest) ? rest : 'https://' + rest;
+    }
+    const qIdx = url.indexOf('?');
+    const query = qIdx >= 0 ? url.slice(qIdx) : '';
+    const clean = qIdx >= 0 ? url.slice(0, qIdx) : url;
+    let m = clean.match(/^https?:\/\/(?:www\.)?github\.com\/([^/]+)\/([^/]+)\/(?:blob|raw)\/([^/]+)\/(.+)$/i);
+    if (m) {
+      const raw = 'https://raw.githubusercontent.com/' + m[1] + '/' + m[2] + '/' + m[3] + '/' + m[4] + query;
+      return { raw: raw, owner: m[1], repo: m[2], ref: m[3], path: m[4] };
+    }
+    m = clean.match(/^https?:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\/(.+)$/i);
+    if (m) {
+      return { raw: clean + query, owner: m[1], repo: m[2], ref: m[3], path: m[4] };
+    }
+    if (/^https?:\/\/gist\.githubusercontent\.com\//i.test(clean)) {
+      return { raw: url, owner: '', repo: '', ref: '', path: '' };
+    }
+    return null;
+  }
+
+  const MIRROR_LABELS = {
+    direct: '直连', 'gh-proxy.com': 'gh-proxy.com', 'ghgo.de5.net': 'ghgo.de5.net',
+    'ghfast.top': 'ghfast.top', 'ghproxy.net': 'ghproxy.net', jsdelivr: 'jsDelivr', fastly: 'Fastly CDN'
+  };
+  const MIRROR_ORDER = ['direct', 'gh-proxy.com', 'ghgo.de5.net', 'ghfast.top', 'ghproxy.net', 'jsdelivr', 'fastly'];
+  let selectedMirror = 'gh-proxy.com';
+  $('importMirrors').addEventListener('click', function (e) {
+    const btn = e.target.closest('[data-mirror]');
+    if (!btn) return;
+    selectedMirror = btn.dataset.mirror;
+    Array.prototype.forEach.call($('importMirrors').querySelectorAll('.import-mirror-btn'), function (b) {
+      b.classList.toggle('active', b === btn);
+    });
+  });
+
+  function resolveImportUrl(input, mirror) {
+    const lines = String(input || '').split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
+    const rawInput = lines[0] || '';
+    if (!/^https?:\/\//i.test(rawInput)) return { error: '请输入以 http:// 或 https:// 开头的 JSON 链接' };
+    const info = parseGitHubUrl(rawInput);
+    if (mirror === 'direct') return { url: info ? info.raw : rawInput };
+    if (!info) return { error: '所选镜像仅支持 GitHub 链接' };
+    if (mirror === 'jsdelivr' || mirror === 'fastly') {
+      if (!info.owner || !/^[\w.-]+$/.test(info.ref)) {
+        return { error: '当前 GitHub 链接无法使用 CDN 镜像' };
+      }
+      const host = mirror === 'jsdelivr' ? 'cdn.jsdelivr.net' : 'fastly.jsdelivr.net';
+      return { url: 'https://' + host + '/gh/' + info.owner + '/' + info.repo + '@' + info.ref + '/' + info.path };
+    }
+    if (mirror === 'ghproxy.net') {
+      return { url: 'https://ghproxy.net/' + info.raw.replace(/^https?:\/\//, '') };
+    }
+    return { url: 'https://' + mirror + '/' + info.raw };
+  }
+
+  function fetchWithTimeout(url, ms) {
+    if (typeof AbortController === 'undefined') return fetch(url, { cache: 'no-store' });
+    const ctrl = new AbortController();
+    const timer = setTimeout(function () { ctrl.abort(); }, ms);
+    return fetch(url, { cache: 'no-store', signal: ctrl.signal }).then(
+      function (res) { clearTimeout(timer); return res; },
+      function (err) { clearTimeout(timer); throw err; }
+    );
+  }
+
+  const LOCAL_PROXY = 'http://127.0.0.1:8765/api/fetch?url=';
+  function loadRemoteText(url, ms) {
+    return fetchWithTimeout(LOCAL_PROXY + encodeURIComponent(url), ms + 5000).then(function (res) {
+      if (!res.ok) throw new Error('本地转发 HTTP ' + res.status);
+      return res.text();
+    }).then(function (text) {
+      let data;
+      try { data = JSON.parse(text); } catch (e) { throw new Error('本地转发返回异常'); }
+      if (!data || typeof data !== 'object') throw new Error('本地转发返回异常');
+      if (data.ok) return data.text;
+      const err = new Error(data.error || '读取失败');
+      err.viaProxy = true;
+      throw err;
+    }).catch(function (err) {
+      if (err && err.viaProxy) throw err;
+      return fetchWithTimeout(url, ms).then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.text();
+      });
+    });
+  }
+
+  function importFromUrl() {
+    const input = $('importUrl');
+    const btn = $('importUrlBtn');
+    clearImportError();
+    const lines = String(input.value || '').split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
+    const rawInput = lines[0] || '';
+    if (!/^https?:\/\//i.test(rawInput)) {
+      showToast('请输入以 http:// 或 https:// 开头的 JSON 链接');
+      input.focus();
+      return;
+    }
+    const info = parseGitHubUrl(rawInput);
+    const order = info
+      ? [selectedMirror].concat(MIRROR_ORDER.filter(function (m) { return m !== selectedMirror; }))
+      : ['direct'];
+    btn.disabled = true;
+    btn.textContent = '读取中…';
+    let idx = 0;
+    let notFoundCount = 0;
+    const errors = [];
+    function step() {
+      if (idx >= order.length) {
+        const allNetwork = errors.length > 0 && errors.every(function (s) { return /Failed to fetch|网络或跨域失败/.test(s); });
+        const detail = '链接：' + rawInput + '\n' + errors.join('\n') +
+          (allNetwork ? '\n提示：请确认本地转发服务已启动（node server.cjs），或改用「选择本地 JSON 文件」导入。' : '') +
+          (notFoundCount >= 2 ? '\n提示：多个渠道均返回不存在或拒绝访问，链接可能已失效或 token 已过期。' : '');
+        showImportError(detail);
+        showToast(notFoundCount >= 2 ? '链接不可访问，详情见下方（可复制）' : '链接读取失败，详情见下方（可复制）');
+        btn.disabled = false;
+        btn.textContent = '从链接导入';
+        return;
+      }
+      const mirror = order[idx++];
+      const resolved = resolveImportUrl(rawInput, mirror);
+      if (resolved.error) {
+        errors.push(MIRROR_LABELS[mirror] + '：' + resolved.error);
+        step();
+        return;
+      }
+      btn.textContent = '读取中… ' + MIRROR_LABELS[mirror];
+      loadRemoteText(resolved.url, 6000).then(function (text) {
+        const status = applyImportedText(text, true);
+        btn.disabled = false;
+        btn.textContent = '从链接导入';
+        if (status === 'ok') {
+          clearImportError();
+          input.value = '';
+          setPopover(null);
+          showToast('简历数据已导入 · ' + state.meta.hash +
+            (mirror === selectedMirror ? '' : '（' + MIRROR_LABELS[mirror] + '）'));
+        } else if (status === 'duplicate' || status === 'canceled') {
+          clearImportError();
+          return;
+        } else {
+          errors.push(MIRROR_LABELS[mirror] + '：返回内容无效' + (lastImportError ? '（' + lastImportError + '）' : ''));
+          step();
+        }
+      }).catch(function (err) {
+        const msg = err && err.name === 'AbortError' ? '超时'
+          : (err && err.message && /^HTTP /.test(err.message) ? err.message : (err && err.message) || '网络或跨域失败');
+        errors.push(MIRROR_LABELS[mirror] + '：' + msg);
+        if (/^HTTP (401|403|404)/.test(msg)) {
+          notFoundCount++;
+          if (notFoundCount >= 2) {
+            showImportError('链接：' + rawInput + '\n' + errors.join('\n') +
+              '\n提示：多个渠道均返回不存在或拒绝访问，链接可能已失效或 token 已过期。');
+            showToast('链接不可访问，详情见下方（可复制）');
+            btn.disabled = false;
+            btn.textContent = '从链接导入';
+            return;
+          }
+        }
+        step();
+      });
+    }
+    step();
+  }
+
+  $('importUrlBtn').addEventListener('click', importFromUrl);
+  $('importUrl').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      importFromUrl();
+    }
   });
 
   $('photoFile').addEventListener('change', function (e) {
@@ -1707,49 +1937,57 @@
     reader.readAsDataURL(file);
   });
 
+  function applyImportedText(text, quiet) {
+    lastImportError = '';
+    try {
+      const clean = String(text || '').replace(/^\uFEFF/, '').trim();
+      if (!clean) throw new Error('返回内容为空');
+      const parsed = JSON.parse(clean);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('不是 JSON 对象');
+      const incoming = normalizeData(parsed);
+      syncMeta(incoming);
+
+      // 内容哈希一致说明是重复导入
+      if (incoming.meta.hash === computeContentHash(state)) {
+        showToast('内容与当前简历完全一致，已跳过重复导入');
+        return 'duplicate';
+      }
+
+      // 文件记录的哈希与实际内容不符，说明文件被修改或损坏
+      const expected = parsed.meta && parsed.meta.hash;
+      if (typeof expected === 'string' && /^[0-9a-f]{8}$/i.test(expected) && expected !== incoming.meta.hash) {
+        if (!confirm('导入文件的内容哈希不匹配，可能已被修改或损坏，仍要导入吗？')) return 'canceled';
+      }
+
+      state = incoming;
+      updateHashBadge();
+      if (parsed.ui && parsed.ui.heights && typeof parsed.ui.heights === 'object') {
+        uiPrefs.heights = Object.assign({}, parsed.ui.heights);
+        saveUiPrefs();
+        applyTextareaHeights();
+      }
+      currentSampleId = '';
+      applyTheme();
+      renderEditor();
+      renderPreview();
+      renderModulePanel();
+      markDirty();
+      if (!quiet) showToast('简历数据已导入 · ' + incoming.meta.hash);
+      return 'ok';
+    } catch (err) {
+      lastImportError = err && err.message ? err.message : 'JSON 解析失败';
+      if (!quiet) showToast('导入失败：请选择本工具导出的 JSON 简历文件或有效 JSON 链接');
+      return 'invalid';
+    }
+  }
+
   $('importFile').addEventListener('change', function (e) {
     const file = e.target.files[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = function () {
       e.target.value = '';
-      try {
-        const text = String(reader.result || '').replace(/^\uFEFF/, '').trim();
-        if (!text) throw new Error('empty');
-        const parsed = JSON.parse(text);
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('invalid');
-        const incoming = normalizeData(parsed);
-        syncMeta(incoming);
-
-        // 内容哈希一致说明是重复导入
-        if (incoming.meta.hash === computeContentHash(state)) {
-          showToast('内容与当前简历完全一致，已跳过重复导入');
-          return;
-        }
-
-        // 文件记录的哈希与实际内容不符，说明文件被修改或损坏
-        const expected = parsed.meta && parsed.meta.hash;
-        if (typeof expected === 'string' && /^[0-9a-f]{8}$/i.test(expected) && expected !== incoming.meta.hash) {
-          if (!confirm('导入文件的内容哈希不匹配，可能已被修改或损坏，仍要导入吗？')) return;
-        }
-
-        state = incoming;
-        updateHashBadge();
-        if (parsed.ui && parsed.ui.heights && typeof parsed.ui.heights === 'object') {
-          uiPrefs.heights = Object.assign({}, parsed.ui.heights);
-          saveUiPrefs();
-          applyTextareaHeights();
-        }
-        currentSampleId = '';
-        applyTheme();
-        renderEditor();
-        renderPreview();
-        renderModulePanel();
-        markDirty();
-        showToast('简历数据已导入 · ' + incoming.meta.hash);
-      } catch (err) {
-        showToast('导入失败：请选择本工具导出的 JSON 简历文件');
-      }
+      if (applyImportedText(reader.result) === 'ok') setPopover(null);
     };
     reader.onerror = function () {
       showToast('导入失败：文件读取出错');

@@ -2,6 +2,7 @@
   'use strict';
 
   const STORAGE_KEY = 'vc-maker-resume-v1';
+  const UI_KEY = 'vc-maker-ui-v1';
   const COLORS = ['#2563eb', '#0f766e', '#b91c1c', '#7c3aed', '#1f2937', '#c2410c'];
   const DEFAULT_SETTINGS = { template: 'classic', color: '#2563eb', font: 'sans', density: 'normal', photoMode: 'show', showPhoto: true };
 
@@ -24,15 +25,6 @@
     return LEGACY_INFO.map(function (f) { return { id: uid(), label: f.label, value: '' }; });
   }
 
-  function infoFieldsFromLegacy(basics) {
-    const out = LEGACY_INFO.filter(function (f) {
-      return typeof basics[f.key] === 'string' && basics[f.key].trim();
-    }).map(function (f) {
-      return { id: uid(), label: f.label, value: basics[f.key] };
-    });
-    return out.length ? out : defaultInfoFields();
-  }
-
   function defaultSections() {
     return {
       summary: { title: '个人简介', visible: true, column: 'main' },
@@ -53,7 +45,7 @@
         { key: 'degree', label: '学历', placeholder: '如：本科 / 硕士' },
         { key: 'major', label: '专业', placeholder: '如：工商管理 / 汉语言文学' },
         { key: 'date', label: '起止时间', placeholder: '如：2016.09 - 2020.06' },
-        { key: 'description', label: '补充信息', type: 'textarea', full: true, placeholder: '主修课程、GPA、荣誉等，每行一条' }
+        { key: 'description', label: '补充信息', type: 'textarea', full: true, textareaClass: 'textarea-mid', placeholder: '主修课程、GPA、荣誉等，每行一条' }
       ]
     },
     experience: {
@@ -64,7 +56,7 @@
         { key: 'role', label: '职位', placeholder: '如：项目经理 / 运营专员' },
         { key: 'date', label: '起止时间', placeholder: '如：2021.03 - 至今' },
         { key: 'location', label: '工作地点', placeholder: '如：上海' },
-        { key: 'description', label: '工作内容 / 成果', type: 'textarea', full: true, placeholder: '每行写一条，建议使用 STAR 法则量化成果', hint: '每行自动生成一条项目符号' }
+        { key: 'description', label: '工作内容 / 成果', type: 'textarea', full: true, textareaClass: 'textarea-tall', placeholder: '每行写一条，建议使用 STAR 法则量化成果', hint: '每行自动生成一条项目符号' }
       ]
     },
     projects: {
@@ -75,8 +67,8 @@
         { key: 'role', label: '担任角色', placeholder: '如：项目负责人 / 核心成员' },
         { key: 'date', label: '起止时间', placeholder: '如：2022.05 - 2022.12' },
         { key: 'link', label: '项目链接', placeholder: '如：作品链接 / 项目网址' },
-        { key: 'summary', label: '项目描述', type: 'textarea', full: true, placeholder: '用 1–2 句话概述项目背景、目标与规模', hint: '以段落形式展示，介绍项目本身' },
-        { key: 'description', label: '职责与成果', type: 'textarea', full: true, placeholder: '每行写一条，突出你的职责与可量化成果', hint: '每行自动生成一条项目符号' }
+        { key: 'summary', label: '项目描述', type: 'textarea', full: true, textareaClass: 'textarea-short', placeholder: '用 1–2 句话概述项目背景、目标与规模', hint: '以段落形式展示，介绍项目本身' },
+        { key: 'description', label: '职责与成果', type: 'textarea', full: true, textareaClass: 'textarea-tall', placeholder: '每行写一条，突出你的职责与可量化成果', hint: '每行自动生成一条项目符号' }
       ]
     },
     skills: {
@@ -84,7 +76,7 @@
       addLabel: '+ 添加能力分组',
       fields: [
         { key: 'category', label: '能力分类', placeholder: '如：专业能力 / 工具应用' },
-        { key: 'items', label: '能力内容', type: 'textarea', full: true, placeholder: '如：项目管理 / 数据分析 / 沟通协作' }
+        { key: 'items', label: '能力内容', type: 'textarea', full: true, textareaClass: 'textarea-short', placeholder: '如：项目管理 / 数据分析 / 沟通协作' }
       ]
     },
     awards: {
@@ -93,13 +85,13 @@
       fields: [
         { key: 'title', label: '名称', placeholder: '如：年度优秀员工 / 奖学金' },
         { key: 'date', label: '获得时间', placeholder: '如：2023.12' },
-        { key: 'description', label: '补充说明', type: 'textarea', full: true, placeholder: '颁发机构或简要说明' }
+        { key: 'description', label: '补充说明', type: 'textarea', full: true, textareaClass: 'textarea-short', placeholder: '颁发机构或简要说明' }
       ]
     }
   };
 
-  function uid() {
-    return 'id-' + Math.random().toString(36).slice(2, 9);
+  function uid(prefix) {
+    return (prefix || 'id') + '-' + Math.random().toString(36).slice(2, 9);
   }
 
   function emptyItem(listKey) {
@@ -110,6 +102,7 @@
 
   function blankData(settings) {
     const data = {
+      meta: { hash: '' },
       settings: Object.assign({}, settings || DEFAULT_SETTINGS),
       basics: { name: '', photo: '', infoFields: defaultInfoFields() },
       summary: '',
@@ -128,7 +121,7 @@
     data.basics.photo = src.photo || '';
     data.basics.infoFields = Array.isArray(src.infoFields)
       ? src.infoFields.map(function (f) { return { id: uid(), label: f.label || '', value: f.value || '' }; })
-      : infoFieldsFromLegacy(src);
+      : defaultInfoFields();
     data.summary = cfg.summary || '';
     ['education', 'experience', 'projects', 'skills', 'awards'].forEach(function (key) {
       data[key] = (cfg[key] || []).map(function (item) {
@@ -340,6 +333,13 @@
   function normalizeData(raw) {
     const base = blankData();
     if (!raw || typeof raw !== 'object') return base;
+    const seenIds = {};
+    function uniqueId(candidate) {
+      let id = typeof candidate === 'string' && candidate ? candidate : uid();
+      while (seenIds[id]) id = uid();
+      seenIds[id] = true;
+      return id;
+    }
     if (raw.settings && typeof raw.settings === 'object') {
       Object.assign(base.settings, raw.settings);
       if (['show', 'placeholder', 'hide'].indexOf(raw.settings.photoMode) === -1) {
@@ -354,13 +354,11 @@
       if (Array.isArray(rb.infoFields)) {
         base.basics.infoFields = rb.infoFields.map(function (f) {
           return {
-            id: typeof f.id === 'string' && f.id ? f.id : uid(),
+            id: uniqueId(f && f.id),
             label: typeof f.label === 'string' ? f.label : '',
             value: typeof f.value === 'string' ? f.value : ''
           };
         });
-      } else {
-        base.basics.infoFields = infoFieldsFromLegacy(rb);
       }
     }
     if (typeof raw.summary === 'string') base.summary = raw.summary;
@@ -373,6 +371,7 @@
               if (typeof item[f.key] === 'string') obj[f.key] = item[f.key];
             });
           }
+          obj.id = uniqueId(item && item.id);
           return obj;
         });
       }
@@ -398,10 +397,11 @@
           style: cm.style === 'text' || cm.style === 'entries' ? cm.style : 'bullets',
           content: typeof cm.content === 'string' ? cm.content : '',
           entries: Array.isArray(cm.entries) ? cm.entries.map(function (e) {
-            const obj = { title: '', subtitle: '', date: '', description: '' };
+            const obj = { id: '', title: '', subtitle: '', date: '', description: '' };
             if (e && typeof e === 'object') {
               Object.keys(obj).forEach(function (k) { if (typeof e[k] === 'string') obj[k] = e[k]; });
             }
+            obj.id = uniqueId(e && e.id);
             return obj;
           }) : []
         };
@@ -426,12 +426,48 @@
     return base;
   }
 
+  /* ============ 内容哈希 ============ */
+  const CONTENT_KEYS = ['settings', 'basics', 'summary', 'sections', 'sectionOrder', 'customModules',
+    'education', 'experience', 'projects', 'skills', 'awards'];
+
+  function stableStringify(value) {
+    if (value === null || typeof value !== 'object') return JSON.stringify(value);
+    if (Array.isArray(value)) return '[' + value.map(stableStringify).join(',') + ']';
+    return '{' + Object.keys(value).sort().map(function (k) {
+      return JSON.stringify(k) + ':' + stableStringify(value[k]);
+    }).join(',') + '}';
+  }
+
+  function computeContentHash(data) {
+    const content = {};
+    CONTENT_KEYS.forEach(function (k) { content[k] = data[k]; });
+    const str = stableStringify(content);
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < str.length; i++) {
+      hash ^= str.charCodeAt(i);
+      hash = Math.imul(hash, 0x01000193) >>> 0;
+    }
+    return ('00000000' + hash.toString(16)).slice(-8);
+  }
+
+  function syncMeta(data) {
+    data.meta = data.meta || {};
+    data.meta.hash = computeContentHash(data);
+    return data;
+  }
+
   let state;
   let hasSavedData = false;
+  let loadWarning = '';
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) {
-      state = normalizeData(JSON.parse(saved));
+      const parsed = JSON.parse(saved);
+      const expected = parsed && parsed.meta && parsed.meta.hash;
+      state = normalizeData(parsed);
+      if (typeof expected === 'string' && /^[0-9a-f]{8}$/i.test(expected) && computeContentHash(state) !== expected) {
+        loadWarning = '本地数据哈希不一致，内容可能已损坏';
+      }
       hasSavedData = true;
     } else {
       state = sampleData();
@@ -439,6 +475,7 @@
   } catch (e) {
     state = sampleData();
   }
+  syncMeta(state);
 
   let activeTab = 'basics';
   let currentSampleId = hasSavedData ? '' : 'general';
@@ -470,13 +507,25 @@
   }
 
   function markDirty() {
+    syncMeta(state);
+    updateHashBadge();
     saveState.textContent = '有未保存更改';
     saveState.classList.remove('saved');
     saveState.classList.add('dirty');
   }
 
+  function updateHashBadge() {
+    const badge = $('hashBadge');
+    if (!badge) return;
+    badge.textContent = state.meta.hash;
+    badge.title = '内容哈希：' + state.meta.hash +
+      '\n由简历内容实时计算，内容相同则哈希相同';
+  }
+
   function saveNow() {
     try {
+      syncMeta(state);
+      updateHashBadge();
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       const d = new Date();
       const hh = String(d.getHours()).padStart(2, '0');
@@ -484,11 +533,45 @@
       saveState.textContent = '已保存 ' + hh + ':' + mm;
       saveState.classList.remove('dirty');
       saveState.classList.add('saved');
-      showToast('已保存到浏览器本地');
+      showToast('已保存到浏览器本地 · ' + state.meta.hash);
     } catch (e) {
       saveState.textContent = '保存失败';
       showToast('保存失败：本地存储空间不足，建议移除头像或导出 JSON 备份');
     }
+  }
+
+  /* 输入框高度属于界面偏好，用户拖拽调整后立即记住，不触发简历内容的自动保存 */
+  let uiPrefs = { heights: {} };
+  try {
+    const savedUi = localStorage.getItem(UI_KEY);
+    if (savedUi) {
+      const parsed = JSON.parse(savedUi);
+      if (parsed && typeof parsed === 'object' && parsed.heights && typeof parsed.heights === 'object') {
+        uiPrefs.heights = parsed.heights;
+      }
+    }
+  } catch (e) { /* 忽略损坏的界面偏好 */ }
+
+  function saveUiPrefs() {
+    try { localStorage.setItem(UI_KEY, JSON.stringify(uiPrefs)); } catch (e) { /* 忽略存储失败 */ }
+  }
+
+  function rememberTextareaHeight(el) {
+    const key = el && el.dataset && el.dataset.sizeKey;
+    if (!key) return false;
+    const h = Math.round(el.getBoundingClientRect().height);
+    if (!isFinite(h) || h < 76 || h > 900) return false;
+    if (uiPrefs.heights[key] === h) return false;
+    uiPrefs.heights[key] = h;
+    saveUiPrefs();
+    return true;
+  }
+
+  function applyTextareaHeights(scope) {
+    (scope || editorBody).querySelectorAll('textarea[data-size-key]').forEach(function (el) {
+      const h = uiPrefs.heights[el.dataset.sizeKey];
+      if (typeof h === 'number' && h >= 76 && h <= 900) el.style.height = h + 'px';
+    });
   }
 
   function applyTheme() {
@@ -533,13 +616,15 @@
       '<button class="editor-tab-manage' + (!$('modulePanel').hidden ? ' active' : '') + '" data-action="open-modules" title="打开模块管理">模块管理</button>';
   }
 
-  function fieldHtml(field, value, attrs) {
+  function fieldHtml(field, value, attrs, sizeKey) {
     const id = 'f-' + Math.random().toString(36).slice(2, 8);
     const fullClass = field.full ? ' full' : '';
     const common = attrs + ' data-field="' + field.key + '"';
     let control;
     if (field.type === 'textarea') {
-      control = '<textarea id="' + id + '" placeholder="' + esc(field.placeholder || '') + '"' + common + '>' + esc(value) + '</textarea>';
+      const cls = field.textareaClass ? ' class="' + field.textareaClass + '"' : '';
+      const sizeAttr = sizeKey ? ' data-size-key="' + esc(sizeKey) + '"' : '';
+      control = '<textarea id="' + id + '"' + cls + ' placeholder="' + esc(field.placeholder || '') + '"' + common + sizeAttr + '>' + esc(value) + '</textarea>';
     } else {
       control = '<input id="' + id + '" type="text" value="' + esc(value) + '" placeholder="' + esc(field.placeholder || '') + '"' + common + ' />';
     }
@@ -577,7 +662,7 @@
       '</div>';
     const fields = b.infoFields || [];
     const rows = fields.map(function (f, idx) {
-      return '<div class="info-row">' +
+      return '<div class="info-row" data-info-row-id="' + esc(f.id) + '">' +
         '<input type="text" class="info-label-input" value="' + esc(f.label) + '" placeholder="标签" data-info-id="' + esc(f.id) + '" data-info-prop="label" aria-label="信息标签" />' +
         '<input type="text" class="info-value-input" value="' + esc(f.value) + '" placeholder="内容" data-info-id="' + esc(f.id) + '" data-info-prop="value" aria-label="信息内容" />' +
         '<div class="info-row-actions">' +
@@ -609,7 +694,7 @@
       '<p class="panel-desc">用 2–4 句话概括经验、核心优势与目标</p></div></div>' +
       '<div class="field">' +
         '<label for="summaryInput">简介内容</label>' +
-        '<textarea id="summaryInput" data-single="summary" data-field="value" style="min-height:150px" placeholder="简要介绍你的工作年限、擅长领域与核心成果…">' + esc(state.summary) + '</textarea>' +
+        '<textarea id="summaryInput" class="textarea-xl" data-single="summary" data-field="value" data-size-key="summary" placeholder="简要介绍你的工作年限、擅长领域与核心成果…">' + esc(state.summary) + '</textarea>' +
       '</div>';
   }
 
@@ -618,10 +703,11 @@
     const items = state[key];
     const cards = items.map(function (item, idx) {
       const fields = def.fields.map(function (f) {
-        return fieldHtml(f, item[f.key] || '', 'data-list="' + key + '" data-index="' + idx + '"');
+        const sizeKey = f.type === 'textarea' ? 'list:' + key + ':' + (item.id || idx) + ':' + f.key : '';
+        return fieldHtml(f, item[f.key] || '', 'data-list="' + key + '" data-index="' + idx + '"', sizeKey);
       }).join('');
       const label = item[def.fields[0].key] || (def.title + ' ' + (idx + 1));
-      return '<div class="item-card">' +
+      return '<div class="item-card" data-item-id="' + esc(item.id || idx) + '">' +
         '<div class="item-card-head">' +
           '<span class="item-card-title">' + (idx + 1) + '. ' + esc(label) + '</span>' +
           '<div class="item-card-actions">' +
@@ -692,7 +778,30 @@
     '</div>';
   }
 
-  function renderEditor() {
+  /* 滚动位置管理：重渲染时按操作语义保持位置或锚定，避免跳回顶部 */
+  function relativeTop(el) {
+    return el.getBoundingClientRect().top - editorBody.getBoundingClientRect().top + editorBody.scrollTop;
+  }
+
+  function ensureVisible(el) {
+    if (!el) return;
+    const viewTop = editorBody.scrollTop;
+    const viewH = editorBody.clientHeight;
+    const top = relativeTop(el);
+    const bottom = top + el.getBoundingClientRect().height;
+    // 仅在目标完全不在视口内时做最小滚动；部分可见时保留锚点对齐
+    if (bottom <= viewTop) editorBody.scrollTop = Math.max(0, top - 24);
+    else if (top >= viewTop + viewH) editorBody.scrollTop = Math.max(0, bottom - viewH + 24);
+  }
+
+  function renderEditor(options) {
+    const opts = options || {};
+    const mode = opts.scroll || 'top';
+    const prevTop = editorBody.scrollTop;
+    const anchorSel = opts.anchor;
+    const oldAnchor = mode === 'anchor' && anchorSel ? editorBody.querySelector(anchorSel) : null;
+    const oldAnchorRel = oldAnchor ? relativeTop(oldAnchor) : 0;
+
     renderTabs();
     let html;
     if (activeTab === 'basics') html = renderBasicsPanel();
@@ -701,7 +810,18 @@
     else html = renderListPanel(activeTab);
     if (activeTab !== 'basics' && getMeta(activeTab)) html = moduleToolbar(activeTab) + html;
     editorBody.innerHTML = html;
-    editorBody.scrollTop = 0;
+    applyTextareaHeights();
+
+    if (mode === 'keep') {
+      editorBody.scrollTop = prevTop;
+    } else if (mode === 'anchor' && oldAnchor) {
+      const newAnchor = editorBody.querySelector(anchorSel);
+      if (newAnchor) editorBody.scrollTop = Math.max(0, prevTop + (relativeTop(newAnchor) - oldAnchorRel));
+      else editorBody.scrollTop = prevTop;
+    } else {
+      editorBody.scrollTop = 0;
+    }
+    if (opts.reveal) ensureVisible(editorBody.querySelector(opts.reveal));
   }
 
   const QUICK_MODULE_TITLES = ['论文与著作', '作品集', '语言能力', '实习经历', '社团经历', '志愿经历', '培训经历', '客户案例', '发表专利'];
@@ -712,10 +832,10 @@
       { key: 'title', label: '标题', placeholder: '如：论文名称 / 作品名称 / 活动名称' },
       { key: 'subtitle', label: '副标题', placeholder: '如：发表刊物 / 合作方 / 担任角色' },
       { key: 'date', label: '时间', placeholder: '如：2023.06' },
-      { key: 'description', label: '补充说明', type: 'textarea', full: true, placeholder: '每行写一条，自动生成项目符号' }
+      { key: 'description', label: '补充说明', type: 'textarea', full: true, textareaClass: 'textarea-mid', placeholder: '每行写一条，自动生成项目符号' }
     ];
     const cards = entries.map(function (entry, idx) {
-      return '<div class="item-card">' +
+      return '<div class="item-card" data-entry-card-id="' + esc(entry.id || idx) + '">' +
         '<div class="item-card-head">' +
           '<span class="item-card-title">' + (idx + 1) + '. ' + esc(entry.title || '新条目') + '</span>' +
           '<div class="item-card-actions">' +
@@ -725,7 +845,8 @@
           '</div>' +
         '</div>' +
         '<div class="field-grid">' + fields.map(function (f) {
-          return fieldHtml(f, entry[f.key] || '', 'data-entry-id="' + esc(id) + '" data-entry-index="' + idx + '"');
+          const sizeKey = f.type === 'textarea' ? 'custom:' + id + ':entry:' + (entry.id || idx) + ':' + f.key : '';
+          return fieldHtml(f, entry[f.key] || '', 'data-entry-id="' + esc(id) + '" data-entry-index="' + idx + '"', sizeKey);
         }).join('') + '</div>' +
       '</div>';
     }).join('');
@@ -751,7 +872,7 @@
       (cm.style === 'entries'
         ? renderCustomEntries(id, cm)
         : '<div class="field"><label>内容</label>' +
-          '<textarea data-custom-id="' + esc(id) + '" data-custom-field="content" style="min-height:180px" placeholder="每行写一条内容…">' + esc(cm.content) + '</textarea>' +
+          '<textarea class="textarea-xl" data-custom-id="' + esc(id) + '" data-custom-field="content" data-size-key="custom:' + esc(id) + ':content" placeholder="每行写一条内容…">' + esc(cm.content) + '</textarea>' +
           '<span class="field-hint">要点列表每行生成一条项目符号；段落文本保留换行</span></div>');
   }
 
@@ -787,9 +908,7 @@
   }
 
   function refreshEditorForModule() {
-    const pos = editorBody.scrollTop;
-    renderEditor();
-    editorBody.scrollTop = pos;
+    renderEditor({ scroll: 'keep' });
   }
 
   function toggleModuleVisible(key) {
@@ -870,12 +989,13 @@
     const meta = getMeta(key);
     if (!meta) return;
     if (!confirm('确定删除模块「' + meta.title + '」吗？')) return;
+    const switchedTab = activeTab === key;
     state.sectionOrder = state.sectionOrder.filter(function (k) { return k !== key; });
     if (key.indexOf(CUSTOM_PREFIX) === 0) {
       delete state.customModules[key.slice(CUSTOM_PREFIX.length)];
     }
-    if (activeTab === key) activeTab = 'basics';
-    renderEditor();
+    if (switchedTab) activeTab = 'basics';
+    renderEditor({ scroll: switchedTab ? 'top' : 'keep' });
     renderPreview();
     renderModulePanel();
     markDirty();
@@ -1070,6 +1190,25 @@
   }
 
   /* ============ 事件 ============ */
+  let resizeTarget = null;
+  editorBody.addEventListener('mousedown', function (e) {
+    resizeTarget = e.target.tagName === 'TEXTAREA' && e.target.dataset.sizeKey ? e.target : null;
+  });
+  editorBody.addEventListener('touchstart', function (e) {
+    resizeTarget = e.target.tagName === 'TEXTAREA' && e.target.dataset.sizeKey ? e.target : null;
+  }, { passive: true });
+  function finishResize() {
+    if (!resizeTarget) return;
+    const el = resizeTarget;
+    resizeTarget = null;
+    if (rememberTextareaHeight(el)) showToast('输入框高度已记住');
+  }
+  document.addEventListener('mouseup', finishResize);
+  document.addEventListener('touchend', finishResize);
+  editorBody.addEventListener('blur', function (e) {
+    if (e.target.tagName === 'TEXTAREA' && e.target.dataset.sizeKey) rememberTextareaHeight(e.target);
+  }, true);
+
   editorBody.addEventListener('input', function (e) {
     const el = e.target;
     if (el.dataset.moduleTitle) {
@@ -1140,7 +1279,7 @@
 
     if (action === 'tab') {
       activeTab = btn.dataset.tab;
-      renderEditor();
+      renderEditor({ scroll: 'top' });
     } else if (action === 'add-custom') {
       addCustomModule();
     } else if (action === 'open-modules') {
@@ -1159,13 +1298,26 @@
     } else if (action === 'module-remove') {
       removeModule(btn.dataset.key);
     } else if (action === 'add') {
-      state[btn.dataset.list].push(emptyItem(btn.dataset.list));
-      renderEditor();
+      const listKey = btn.dataset.list;
+      const item = emptyItem(listKey);
+      state[listKey].push(item);
+      renderEditor({
+        scroll: 'anchor',
+        anchor: '.add-btn[data-action="add"][data-list="' + listKey + '"]',
+        reveal: '.item-card[data-item-id="' + item.id + '"]'
+      });
       renderPreview();
       markDirty();
     } else if (action === 'remove') {
-      state[btn.dataset.list].splice(Number(btn.dataset.index), 1);
-      renderEditor();
+      const listKey = btn.dataset.list;
+      const idx = Number(btn.dataset.index);
+      const list = state[listKey];
+      const neighbor = list[idx + 1] || list[idx - 1];
+      const anchor = neighbor
+        ? '.item-card[data-item-id="' + (neighbor.id != null ? neighbor.id : list.indexOf(neighbor)) + '"]'
+        : '.add-btn[data-action="add"][data-list="' + listKey + '"]';
+      list.splice(idx, 1);
+      renderEditor({ scroll: 'anchor', anchor: anchor });
       renderPreview();
       markDirty();
     } else if (action === 'move') {
@@ -1173,17 +1325,21 @@
       const idx = Number(btn.dataset.index);
       const next = idx + Number(btn.dataset.dir);
       if (next < 0 || next >= list.length) return;
+      const moved = list[idx];
       const tmp = list[idx];
       list[idx] = list[next];
       list[next] = tmp;
-      renderEditor();
+      renderEditor({
+        scroll: 'keep',
+        reveal: '.item-card[data-item-id="' + (moved.id != null ? moved.id : next) + '"]'
+      });
       renderPreview();
       markDirty();
     } else if (action === 'custom-style') {
       const cm = state.customModules[btn.dataset.id];
       if (!cm) return;
       cm.style = btn.dataset.style;
-      renderEditor();
+      renderEditor({ scroll: 'keep' });
       renderPreview();
       markDirty();
     } else if (action === 'custom-title-preset') {
@@ -1200,15 +1356,26 @@
       const cm = state.customModules[btn.dataset.id];
       if (!cm) return;
       if (!Array.isArray(cm.entries)) cm.entries = [];
-      cm.entries.push({ title: '', subtitle: '', date: '', description: '' });
-      renderEditor();
+      const entry = { id: uid(), title: '', subtitle: '', date: '', description: '' };
+      cm.entries.push(entry);
+      renderEditor({
+        scroll: 'anchor',
+        anchor: '.add-btn[data-action="entry-add"][data-id="' + btn.dataset.id + '"]',
+        reveal: '.item-card[data-entry-card-id="' + entry.id + '"]'
+      });
       renderPreview();
       markDirty();
     } else if (action === 'entry-remove') {
       const cm = state.customModules[btn.dataset.id];
       if (!cm || !cm.entries) return;
-      cm.entries.splice(Number(btn.dataset.index), 1);
-      renderEditor();
+      const entries = cm.entries;
+      const idx = Number(btn.dataset.index);
+      const neighbor = entries[idx + 1] || entries[idx - 1];
+      const anchor = neighbor
+        ? '.item-card[data-entry-card-id="' + (neighbor.id != null ? neighbor.id : entries.indexOf(neighbor)) + '"]'
+        : '.add-btn[data-action="entry-add"][data-id="' + btn.dataset.id + '"]';
+      entries.splice(idx, 1);
+      renderEditor({ scroll: 'anchor', anchor: anchor });
       renderPreview();
       markDirty();
     } else if (action === 'entry-move') {
@@ -1216,35 +1383,48 @@
       const idx = Number(btn.dataset.index);
       const next = idx + Number(btn.dataset.dir);
       if (!cm || !cm.entries || next < 0 || next >= cm.entries.length) return;
+      const moved = cm.entries[idx];
       const tmp = cm.entries[idx];
       cm.entries[idx] = cm.entries[next];
       cm.entries[next] = tmp;
-      renderEditor();
+      renderEditor({
+        scroll: 'keep',
+        reveal: '.item-card[data-entry-card-id="' + (moved.id != null ? moved.id : next) + '"]'
+      });
       renderPreview();
       markDirty();
     } else if (action === 'photo-upload') {
       $('photoFile').click();
     } else if (action === 'photo-clear') {
       state.basics.photo = '';
-      renderEditor();
+      renderEditor({ scroll: 'keep' });
       renderPreview();
       markDirty();
     } else if (action === 'info-add' || action === 'info-preset') {
       const fields = state.basics.infoFields || (state.basics.infoFields = []);
-      fields.push({ id: uid(), label: action === 'info-preset' ? btn.dataset.label : '', value: '' });
-      refreshEditorForModule();
+      const field = { id: uid(), label: action === 'info-preset' ? btn.dataset.label : '', value: '' };
+      fields.push(field);
+      renderEditor({
+        scroll: 'anchor',
+        anchor: '.add-btn[data-action="info-add"]',
+        reveal: '.info-row[data-info-row-id="' + field.id + '"]'
+      });
       renderPreview();
       markDirty();
       if (action === 'info-preset') {
-        const first = editorBody.querySelector('.info-row:last-child .info-value-input');
+        const first = editorBody.querySelector('.info-row[data-info-row-id="' + field.id + '"] .info-value-input');
         if (first) first.focus();
       }
     } else if (action === 'info-remove') {
       const fields = state.basics.infoFields || [];
       const idx = fields.findIndex(function (f) { return f.id === btn.dataset.id; });
       if (idx < 0) return;
+      const neighbor = fields[idx + 1] || fields[idx - 1];
+      const anchor = neighbor
+        ? '.info-row[data-info-row-id="' + neighbor.id + '"]'
+        : '.add-btn[data-action="info-add"]';
       fields.splice(idx, 1);
-      refreshEditorForModule();
+      renderEditor({ scroll: 'anchor', anchor: anchor });
       renderPreview();
       markDirty();
     } else if (action === 'info-move') {
@@ -1255,7 +1435,10 @@
       const tmp = fields[idx];
       fields[idx] = fields[next];
       fields[next] = tmp;
-      refreshEditorForModule();
+      renderEditor({
+        scroll: 'keep',
+        reveal: '.info-row[data-info-row-id="' + fields[next].id + '"]'
+      });
       renderPreview();
       markDirty();
     }
@@ -1462,6 +1645,8 @@
     const settings = Object.assign({}, state.settings);
     state = preset.build();
     state.settings = settings;
+    syncMeta(state);
+    updateHashBadge();
     currentSampleId = preset.id;
     activeTab = 'basics';
     applyTheme();
@@ -1483,7 +1668,10 @@
   $('printBtn').addEventListener('click', function () { window.print(); });
 
   $('exportBtn').addEventListener('click', function () {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json;charset=utf-8' });
+    syncMeta(state);
+    updateHashBadge();
+    const payload = Object.assign({}, state, { ui: { heights: uiPrefs.heights } });
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -1509,7 +1697,7 @@
     reader.onload = function () {
       compressImage(reader.result, function (dataUrl) {
         state.basics.photo = dataUrl;
-        renderEditor();
+        renderEditor({ scroll: 'keep' });
         renderPreview();
         markDirty();
         showToast('头像已更新');
@@ -1524,21 +1712,50 @@
     if (!file) return;
     const reader = new FileReader();
     reader.onload = function () {
+      e.target.value = '';
       try {
-        state = normalizeData(JSON.parse(reader.result));
+        const text = String(reader.result || '').replace(/^\uFEFF/, '').trim();
+        if (!text) throw new Error('empty');
+        const parsed = JSON.parse(text);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('invalid');
+        const incoming = normalizeData(parsed);
+        syncMeta(incoming);
+
+        // 内容哈希一致说明是重复导入
+        if (incoming.meta.hash === computeContentHash(state)) {
+          showToast('内容与当前简历完全一致，已跳过重复导入');
+          return;
+        }
+
+        // 文件记录的哈希与实际内容不符，说明文件被修改或损坏
+        const expected = parsed.meta && parsed.meta.hash;
+        if (typeof expected === 'string' && /^[0-9a-f]{8}$/i.test(expected) && expected !== incoming.meta.hash) {
+          if (!confirm('导入文件的内容哈希不匹配，可能已被修改或损坏，仍要导入吗？')) return;
+        }
+
+        state = incoming;
+        updateHashBadge();
+        if (parsed.ui && parsed.ui.heights && typeof parsed.ui.heights === 'object') {
+          uiPrefs.heights = Object.assign({}, parsed.ui.heights);
+          saveUiPrefs();
+          applyTextareaHeights();
+        }
         currentSampleId = '';
         applyTheme();
         renderEditor();
         renderPreview();
         renderModulePanel();
         markDirty();
-        showToast('简历数据已导入');
+        showToast('简历数据已导入 · ' + incoming.meta.hash);
       } catch (err) {
-        showToast('文件格式不正确，请选择导出的 JSON 文件');
+        showToast('导入失败：请选择本工具导出的 JSON 简历文件');
       }
+    };
+    reader.onerror = function () {
+      showToast('导入失败：文件读取出错');
       e.target.value = '';
     };
-    reader.readAsDataURL(file);
+    reader.readAsText(file, 'utf-8');
   });
 
   function compressImage(src, done) {
@@ -1559,6 +1776,8 @@
   $('clearBtn').addEventListener('click', function () {
     if (!confirm('确定清空全部简历内容吗？样式设置会保留。')) return;
     state = blankData(state.settings);
+    syncMeta(state);
+    updateHashBadge();
     currentSampleId = '';
     renderEditor();
     renderPreview();
@@ -1571,8 +1790,10 @@
     saveState.textContent = '已加载本地保存';
     saveState.classList.add('saved');
   }
+  updateHashBadge();
   applyTheme();
   renderEditor();
   renderPreview();
   setZoom(zoom);
+  if (loadWarning) showToast(loadWarning);
 })();

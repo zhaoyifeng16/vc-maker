@@ -12,6 +12,7 @@
       <div class="brand">
         <span class="brand-mark">VC</span>
         <span class="brand-name">简历制作工具</span>
+        <span class="hash-badge" id="hashBadge" title="内容哈希">--------</span>
         <span class="save-state" id="saveState">尚未保存</span>
         <button class="btn btn-ghost btn-save" id="saveBtn" title="保存当前简历到浏览器本地">保存</button>
       </div>
@@ -26,7 +27,7 @@
         <button class="btn btn-ghost" id="exportBtn" title="导出 JSON 简历数据">导出</button>
         <button class="btn btn-ghost" id="sampleBtn" title="按职业切换示例简历">示例</button>
         <button class="btn btn-primary" id="printBtn">导出 PDF / 打印</button>
-        <input type="file" id="importFile" accept="application/json,.json" hidden />
+        <input type="file" id="importFile" accept=".json,application/json,text/plain" hidden />
         <input type="file" id="photoFile" accept="image/*" hidden />
       </div>
     </header>

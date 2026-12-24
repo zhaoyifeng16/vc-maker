@@ -56,6 +56,18 @@ button { cursor: pointer; }
   display: inline-flex; align-items: center; justify-content: center;
 }
 .brand-name { font-size: 15px; font-weight: 700; letter-spacing: .2px; }
+.hash-badge {
+  font-size: 10.5px;
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: .3px;
+  color: var(--accent);
+  background: rgba(var(--accent-rgb), .09);
+  border: 1px solid rgba(var(--accent-rgb), .22);
+  padding: 2px 6px;
+  border-radius: 5px;
+  cursor: help;
+}
 .save-state {
   font-size: 11px;
   color: #6b7280;
@@ -229,7 +241,11 @@ button { cursor: pointer; }
   border-color: var(--accent);
   box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .12);
 }
-.field textarea { resize: vertical; min-height: 76px; line-height: 1.6; }
+.field textarea { resize: vertical; min-height: 76px; height: 130px; line-height: 1.6; }
+.field textarea.textarea-short { height: 104px; }
+.field textarea.textarea-mid { height: 138px; }
+.field textarea.textarea-tall { height: 176px; }
+.field textarea.textarea-xl { height: 200px; }
 .field-hint { font-size: 11px; color: #9ca3af; margin-top: 2px; }
 
 .item-card {

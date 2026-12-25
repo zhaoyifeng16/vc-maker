@@ -830,34 +830,7 @@ button { cursor: pointer; }
 }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
-/* ============ 打印 / 导出 PDF ============ */
-@media print {
-  @page { size: A4; margin: 0; }
-  html, body { height: auto; background: #fff; margin: 0; padding: 0; }
-  * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-  .topbar, .editor-pane, .preview-toolbar, .popover-panel, .toast { display: none !important; }
-  .app, .workspace, .preview-pane, .preview-scroll, .paper-stage {
-    display: block !important;
-    width: auto !important;
-    height: auto !important;
-    min-height: 0 !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    overflow: visible !important;
-    background: #fff !important;
-    transform: none !important;
-    zoom: 1 !important;
-  }
-  .resume-paper {
-    transform: none !important;
-    zoom: 1 !important;
-    margin: 0 !important;
-    width: 210mm !important;
-    min-height: 297mm !important;
-    box-shadow: none !important;
-  }
-  .r-item, .r-section { break-inside: avoid; }
-}
+/* 打印样式已移至「新窗口预览」独立页面，避免编辑器 DOM 干扰打印排版 */
 
 @media (max-width: 900px) {
   .topbar { flex-wrap: wrap; height: auto; padding: 10px 12px; }

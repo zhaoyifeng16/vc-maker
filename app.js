@@ -1176,37 +1176,42 @@
     }).join('');
   }
 
-  function renderPreview() {
+  function buildResumeMarkup() {
     const s = state.settings;
     const b = state.basics;
-    resumePaper.className = 'resume-paper template-' + s.template +
+    const className = 'resume-paper template-' + s.template +
       ' paper-font-' + s.font +
       (s.density === 'compact' ? ' paper-density-compact' : '');
-
+    let inner;
     if (s.template === 'sidebar') {
-      const side =
+      inner =
         '<div class="r-side">' +
           photoHtml() +
           '<h1 class="r-name">' + esc(b.name || '你的姓名') + '</h1>' +
           contactList() +
           renderOrderedSections('side') +
-        '</div>';
-      const main =
+        '</div>' +
         '<div class="r-main">' +
           renderOrderedSections('main') +
         '</div>';
-      resumePaper.innerHTML = side + main;
     } else {
-      const header =
+      inner =
         '<header class="r-header">' +
           '<div class="r-identity">' +
             '<h1 class="r-name">' + esc(b.name || '你的姓名') + '</h1>' +
             contactList() +
           '</div>' +
           photoHtml() +
-        '</header>';
-      resumePaper.innerHTML = header + renderOrderedSections(null);
+        '</header>' +
+        renderOrderedSections(null);
     }
+    return { className: className, inner: inner };
+  }
+
+  function renderPreview() {
+    const markup = buildResumeMarkup();
+    resumePaper.className = markup.className;
+    resumePaper.innerHTML = markup.inner;
   }
 
   /* ============ 缩放 ============ */
@@ -1219,6 +1224,119 @@
   function fitWidth() {
     const avail = previewScroll.clientWidth - 56;
     setZoom(avail / 794);
+  }
+
+  /* ============ 新窗口预览 / 浏览器自带打印 ============ */
+  function collectStylesheetCss() {
+    let css = '';
+    try {
+      for (let i = 0; i < document.styleSheets.length; i++) {
+        const rules = document.styleSheets[i].cssRules;
+        if (!rules) continue;
+        for (let j = 0; j < rules.length; j++) css += rules[j].cssText + '\n';
+      }
+    } catch (e) { /* 某些本地打开方式下读取 cssRules 会受限 */ }
+    return css;
+  }
+
+  function previewWindowCss() {
+    const s = state.settings;
+    const hex = s.color.replace('#', '');
+    const rgb = [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)].join(', ');
+    return [
+      ':root { --accent: ' + s.color + '; --accent-rgb: ' + rgb + '; }',
+      'html, body { height: auto; min-height: 100%; margin: 0; padding: 0; background: #e8ecf2; }',
+      '.print-bar {',
+      '  position: sticky; top: 0; z-index: 20;',
+      '  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 18px;',
+      '  padding: 11px 20px; background: #1f2937; color: #f9fafb;',
+      '  font: 12.5px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;',
+      '}',
+      '.print-bar-left { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }',
+      '.print-bar-title { font-size: 13px; font-weight: 700; white-space: nowrap; }',
+      '.print-bar-tip { font-size: 12px; color: #d1d5db; }',
+      '.print-bar-tip kbd {',
+      '  background: #374151; border: 1px solid #4b5563; border-radius: 4px;',
+      '  padding: 1px 5px; font: 11px/1.4 ui-monospace, Menlo, Consolas, monospace; color: #fff;',
+      '}',
+      '.print-bar-actions { display: flex; align-items: center; gap: 8px; }',
+      '.print-bar-btn {',
+      '  border: 1px solid rgba(255,255,255,.28); background: transparent; color: #fff;',
+      '  border-radius: 6px; padding: 6px 12px; font-size: 12px; cursor: pointer;',
+      '}',
+      '.print-bar-btn.primary { background: #fff; color: #1f2937; border-color: #fff; font-weight: 600; }',
+      '.print-bar-btn:hover { filter: brightness(1.08); }',
+      '.preview-stage { display: flex; flex-direction: column; align-items: center; gap: 22px; padding: 26px 16px 64px; }',
+      '.preview-sheet {',
+      '  width: 210mm; min-height: 297mm; padding: 12mm 0; background-color: #fff;',
+      '  background-image:',
+      '    repeating-linear-gradient(to bottom, rgba(15,23,42,.035) 0, rgba(15,23,42,.035) 12mm, transparent 12mm, transparent 297mm),',
+      '    repeating-linear-gradient(to bottom, transparent 0, transparent calc(297mm - 1px), rgba(15,23,42,.14) calc(297mm - 1px), rgba(15,23,42,.14) 297mm);',
+      '  box-shadow: 0 10px 34px rgba(15,23,42,.16);',
+      '}',
+      '.preview-sheet .resume-paper { width: 210mm; min-height: 273mm; margin: 0; box-shadow: none; overflow: visible; padding-top: 0 !important; padding-bottom: 0 !important; }',
+      '.preview-sheet .resume-paper.template-sidebar .r-side,',
+      '.preview-sheet .resume-paper.template-sidebar .r-main { padding-top: 0 !important; }',
+      '@page { size: A4; margin: 12mm 0; }',
+      '@media print {',
+      '  html, body { height: auto; background: #fff !important; margin: 0 !important; padding: 0 !important; }',
+      '  * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }',
+      '  .print-bar { display: none !important; }',
+      '  .preview-stage { display: block !important; padding: 0 !important; }',
+      '  .preview-sheet { width: 210mm !important; min-height: 0 !important; padding: 0 !important; background: none !important; box-shadow: none !important; }',
+      '  .preview-sheet .resume-paper { width: 210mm !important; min-height: 0 !important; box-shadow: none !important; overflow: visible !important; padding-top: 0 !important; padding-bottom: 0 !important; }',
+      '  .r-header { break-inside: avoid; break-after: avoid; }',
+      '  .r-sec-title { break-after: avoid; }',
+      '  .r-item-head { break-after: avoid; }',
+      '  .r-bullets li, .r-skill-row, .r-info-col { break-inside: avoid; }',
+      '  .r-plain, .r-bullets { orphans: 2; widows: 2; }',
+      '}'
+    ].join('\n');
+  }
+
+  function openPrintPreview() {
+    const win = window.open('', '_blank');
+    if (!win) {
+      showToast('新窗口被浏览器拦截，请允许弹出窗口后重试');
+      return;
+    }
+    const markup = buildResumeMarkup();
+    const cssUrl = new URL('styles.css', location.href).href;
+    const baseCss = collectStylesheetCss();
+    const doc =
+      '<!DOCTYPE html>\n<html lang="zh-CN"><head><meta charset="UTF-8" />' +
+      '<meta name="viewport" content="width=device-width, initial-scale=1.0" />' +
+      '<title>简历预览 - ' + esc(state.basics.name || '未命名') + '</title>' +
+      '<link rel="stylesheet" href="' + esc(cssUrl) + '" />' +
+      (baseCss.indexOf('.resume-paper') !== -1 ? '<style>' + baseCss + '</style>' : '') +
+      '<style>' + previewWindowCss() + '</style>' +
+      '</head><body>' +
+      '<div class="print-bar">' +
+        '<div class="print-bar-left">' +
+          '<span class="print-bar-title">简历预览 · A4</span>' +
+          '<span class="print-bar-tip">按 <kbd>Ctrl</kbd>+<kbd>P</kbd>（Mac 为 <kbd>⌘</kbd>+<kbd>P</kbd>）打开浏览器打印，目标选「另存为 PDF」，勾选「背景图形」；每页已预设 12mm 上下留白，打印边距保持「默认」即可</span>' +
+        '</div>' +
+        '<div class="print-bar-actions">' +
+          '<button type="button" class="print-bar-btn primary" id="previewPrintBtn">打印 / 另存为 PDF</button>' +
+          '<button type="button" class="print-bar-btn" id="previewCloseBtn">关闭</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="preview-stage"><div class="preview-sheet">' +
+        '<article class="' + markup.className + '">' + markup.inner + '</article>' +
+      '</div></div>' +
+      '</body></html>';
+    try {
+      win.document.open();
+      win.document.write(doc);
+      win.document.close();
+      const printBtn = win.document.getElementById('previewPrintBtn');
+      const closeBtn = win.document.getElementById('previewCloseBtn');
+      if (printBtn) printBtn.addEventListener('click', function () { win.print(); });
+      if (closeBtn) closeBtn.addEventListener('click', function () { win.close(); });
+      win.focus();
+    } catch (e) {
+      showToast('新窗口预览打开失败，请允许弹出窗口后重试');
+    }
   }
 
   /* ============ 事件 ============ */
@@ -1709,7 +1827,7 @@
   $('zoomInBtn').addEventListener('click', function () { setZoom(zoom + 0.05); });
   $('zoomOutBtn').addEventListener('click', function () { setZoom(zoom - 0.05); });
   $('fitBtn').addEventListener('click', fitWidth);
-  $('printBtn').addEventListener('click', function () { window.print(); });
+  $('printBtn').addEventListener('click', openPrintPreview);
 
   $('exportBtn').addEventListener('click', function () {
     syncMeta(state);
